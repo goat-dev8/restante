@@ -34,6 +34,6 @@ jobs:
           curl -sSfL "$CLI" | tar xz -C /usr/local/bin stellar
           stellar contract build
           cmp target/wasm32v1-none/release/pobox.wasm fixtures/pobox.wasm
-          for c in clerk counter pobox invoice card; do
+          for c in clerk counter pobox invoice card porter; do
             grep -q "$(sha256sum target/wasm32v1-none/release/$c.wasm | cut -d' ' -f1)" ../site/src/deployments.json || { echo "$c is not what runs"; exit 1; }
           done

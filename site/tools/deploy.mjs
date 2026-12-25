@@ -49,7 +49,7 @@ const create = (what, wasmHash, args) =>
 
 console.log(`${name}, from ${me.id}${dry ? ', only counting' : ''}`);
 const code = {};
-for (const c of ['clerk', 'counter', 'pobox', 'invoice', 'card']) code[c] = await upload(c);
+for (const c of ['clerk', 'counter', 'pobox', 'invoice', 'card', 'porter']) code[c] = await upload(c);
 if (dry) {
   console.log(
     `\nUploading costs about ${me.spent.toFixed(1)} XLM. Creating the contracts and teaching the clerk adds a few more.`,
@@ -63,7 +63,7 @@ const x2 = cert('isrg-root-x2');
 // certificate ends in 2032.
 const roots = [rootOf(keyOf(x2), until(x2)), rootOf(keyOf(cert('root-ye')), until(x2))];
 
-/** One set of contracts: a clerk that knows these roots and authorities, a counter that asks it, and an invoice desk. */
+/** One set of contracts: a clerk that knows these roots and authorities, a counter that asks it, an invoice desk, and a porter. */
 async function office(what, roots, authorities, wait) {
   const clerk = await create(`create ${what}clerk`, code.clerk, [xdr.ScVal.scvVec(roots)]);
   for (const [c, by] of authorities) {
@@ -83,8 +83,9 @@ async function office(what, roots, authorities, wait) {
     v.u64(BigInt(wait)),
   ]);
   const invoice = await create(`create ${what}invoice`, code.invoice, [v.who(counter)]);
+  const porter = await create(`create ${what}porter`, code.porter, [v.who(counter)]);
   const hashes = Object.fromEntries(Object.entries(code).map(([c, h]) => [c, h.toString('hex')]));
-  return { counter, clerk, invoice, code: hashes, wait, since: new Date().toISOString().slice(0, 10) };
+  return { counter, clerk, invoice, porter, code: hashes, wait, since: new Date().toISOString().slice(0, 10) };
 }
 
 const all = deployments();

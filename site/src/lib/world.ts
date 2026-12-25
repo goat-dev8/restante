@@ -1,6 +1,6 @@
 import deployments from '../deployments.json';
 
-type Contracts = { counter: string; clerk: string; invoice: string; wait: number; code: { card: string } };
+type Contracts = { counter: string; clerk: string; invoice: string; porter: string; wait: number; code: { card: string } };
 const NETWORKS = {
   testnet: {
     rpc: 'https://soroban-testnet.stellar.org',
@@ -32,6 +32,7 @@ const env = {
   VITE_CLERK: import.meta.env.VITE_CLERK,
   VITE_INVOICE: import.meta.env.VITE_INVOICE,
   VITE_CARD: import.meta.env.VITE_CARD,
+  VITE_PORTER: import.meta.env.VITE_PORTER,
   VITE_WAIT: import.meta.env.VITE_WAIT,
 };
 export const live = env.VITE_NETWORK === 'mainnet';
@@ -56,6 +57,8 @@ export const world = {
   clerk: (env.VITE_CLERK as string | undefined) ?? at.clerk,
   /** Remembers which website sent which invoice. */
   invoice: (env.VITE_INVOICE as string | undefined) ?? at.invoice,
+  /** Brings many letters back with one signature. */
+  porter: (env.VITE_PORTER as string | undefined) ?? at.porter,
   /** The code of a spending card. Every card is a contract of its own with this code. */
   card: (env.VITE_CARD as string | undefined) ?? at.code.card,
   /** How long a change of owner waits, in seconds. */

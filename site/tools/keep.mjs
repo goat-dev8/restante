@@ -49,7 +49,7 @@ const authorities = ['ye1', 'ye2', 'e7'].map((c) =>
 const offices = network === 'testnet' ? [at, deployments().practice].filter(Boolean) : [at];
 const things = [
   ...offices.flatMap((o) =>
-    ['clerk', 'counter', 'invoice'].map((c) => [o === at ? c : `practice ${c}`, instance(o[c])]),
+    ['clerk', 'counter', 'invoice', 'porter'].map((c) => [o === at ? c : `practice ${c}`, instance(o[c])]),
   ),
   ...Object.entries(at.code).map(([c, h]) => [`code of ${c}`, code(h)]),
   ...authorities.map((id) => ['an authority', data(at.clerk, name('Authority', v.bytes(id)))]),

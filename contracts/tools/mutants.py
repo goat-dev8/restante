@@ -14,8 +14,11 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent.parent
 C, B, K, I, W, D = "counter/src/lib.rs", "pobox/src/lib.rs", "clerk/src/lib.rs", "invoice/src/lib.rs", "webcert/src/lib.rs", "webcert/src/der.rs"
 P, A, R = "webcert/src/p384.rs", "common/src/name.rs", "card/src/lib.rs"
+O = "porter/src/lib.rs"
 MUTANTS = [
     # (what is broken, file, before, after, which one of several)
+    ("the porter asks nobody", O, "from.require_auth();", "", 0),
+    ("the porter says that all are back", O, "matches!(it, Ok(Ok(())))", "it.is_ok() || true", 0),
     ("post asks nobody", C, "from.require_auth();", "", 0),
     ("post_all asks nobody", C, "from.require_auth();", "", 1),
     ("move_to asks nobody", C, "r.keeper.require_auth();", "", 1),

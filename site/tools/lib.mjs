@@ -171,7 +171,3 @@ export const until = (b) => {
   const full = s.length === 13 ? `20${s}` : s;
   return BigInt(Date.parse(full.replace(/(....)(..)(..)(..)(..)(..)Z/, '$1-$2-$3T$4:$5:$6Z')) / 1000);
 };
-export const issuerOf = (b) => {
-  const i = fields(b)[3];
-  return b.subarray(i.at, i.to).toString('latin1');
-};

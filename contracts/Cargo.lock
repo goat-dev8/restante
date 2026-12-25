@@ -1377,6 +1377,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "porter"
+version = "1.0.0"
+dependencies = [
+ "common",
+ "counter",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "powerfmt"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
