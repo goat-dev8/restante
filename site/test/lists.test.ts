@@ -1,0 +1,64 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { forget, keep, posted, type Posted } from '../src/lib/drawer';
+import { notice } from '../src/lib/notice';
+import { readTable, share } from '../src/lib/round';
+
+const shelf = new Map<string, string>();
+vi.stubGlobal('localStorage', { getItem: (k: string) => shelf.get(k) ?? null, setItem: (k: string, v: string) => shelf.set(k, v) });
+vi.stubGlobal('location', { origin: 'https://here.example' });
+beforeEach(() => shelf.clear());
+
+describe('a table of websites', () => {
+  it('reads what a spreadsheet saves', () => {
+    const r = readTable('Website,Amount,Note\r\nexample.com,"1,250.50","June, ""last"" part"\r\nhttps://www.example.org/x,$5\r\n');
+    expect(r.left).toEqual([]);
+    expect(r.rows).toEqual([
+      { name: 'example.com', amount: 1250.5, note: 'June, "last" part' },
+      { name: 'example.org', amount: 5, note: '' },
+    ]);
+  });
+  it('reads other separators', () => expect(readTable('example.com;5;a\nexample.org\t6\tb').rows.map((r) => r.amount)).toEqual([5, 6]));
+  it('says what it has left out, and why', () => {
+    const r = readTable('example.com,5\nanna@gmail.com,7\nexample.org,-3\nexample.net,many');
+    expect(r.rows).toHaveLength(1);
+    expect(r.left.map((l) => l.what)).toEqual(['anna@gmail.com,7', 'example.org', 'example.net']);
+  });
+  it('shares a sum to the cent', () => {
+    const rows = share(10, new Map([['a.example', ['x']], ['b.example', ['y', 'z']], ['c.example', ['1', '2', '3', '4']]]));
+    expect(rows.map((r) => r.amount)).toEqual([3.34, 3.33, 3.33]);
+    expect(rows[2]!.note).toBe('Thank you for 1, 2, 3 and 1 more');
+  });
+});
+
+describe('what this browser has posted', () => {
+  const one: Posted = { name: 'a.example', amount: 5, note: '', at: 1, tx: 'aa', number: null, open: true };
+  it('keeps a letter once, with the latest that is known of it', () => {
+    keep(one);
+    keep({ ...one, number: 3, open: undefined });
+    expect(posted()).toEqual([{ ...one, number: 3, open: undefined }].map((p) => JSON.parse(JSON.stringify(p))));
+  });
+  it('tells apart the letters of one transaction', () => {
+    keep(one);
+    keep({ ...one, index: 1 });
+    keep({ ...one, name: 'b.example' });
+    forget({ ...one, index: 1 });
+    expect(posted().map((p) => p.name)).toEqual(['b.example', 'a.example']);
+  });
+  it('survives a broken list', () => {
+    shelf.set('restante.posted', '{');
+    expect(posted()).toEqual([]);
+  });
+});
+
+describe('what the owner is told', () => {
+  const l = { name: 'a.example', amount: 1250.5, note: 'Invoice 7', number: 4 };
+  it('says how much, for what, and where', () => {
+    const n = notice(l);
+    expect(n.subject).toBe('$1,250.50 for a.example: Invoice 7');
+    expect(n.body).toContain('https://here.example/letter/a.example/4');
+    expect(n.body).toContain('Nobody will ask you for a password');
+    expect(n.body).not.toContain('cannot take it back');
+  });
+  it('names the promise', () => expect(notice({ ...l, firm: Date.UTC(2027, 0, 5, 12) }).body).toContain('before 5 January 2027'));
+});

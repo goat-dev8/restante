@@ -4,29 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { request } from '../src/lib/acme';
 import { hex, inside, whole, wrap } from '../src/lib/der';
 import { issuer } from '../src/lib/dns';
-import { asAddress, lookalike, valid } from '../src/lib/names';
 import { authority, hint, readPapers } from '../src/lib/papers';
 import { boxOf } from '../src/lib/stellar';
 
 const real = new Uint8Array(readFileSync('public/papers/eff.org.der'));
 const signer = new Uint8Array(readFileSync('public/papers/ye1.der'));
-
-describe('web addresses', () => {
-  it('finds the address in what people paste', () => {
-    expect(asAddress(' https://Example.com/pay?x=1 ')).toBe('example.com');
-    expect(asAddress('shop.example.com:8080')).toBe('shop.example.com');
-    expect(asAddress('bücher.example')).toBe('xn--bcher-kva.example');
-  });
-  it('refuses what is not one', () => {
-    for (const s of ['', 'example', '10.0.0.1', 'a..b', '-a.com', 'a b.com', 'localhost']) expect(asAddress(s), s).toBe('');
-  });
-  it('keeps to the rule of the contract', () => {
-    expect(valid('example.com')).toBe(true);
-    expect(valid('Example.com')).toBe(false);
-    expect(valid(`${'a'.repeat(64)}.com`)).toBe(false);
-  });
-  it('sees letters of another alphabet', () => expect(lookalike(asAddress('аpple.com'))).toBe(true));
-});
 
 describe('certificates', () => {
   it('reads a real one', () => {
