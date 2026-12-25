@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ageOf, type Age } from '../lib/age';
 import { valid } from '../lib/names';
 import type { Letter, Site } from '../lib/post';
-import { clock, cut, money, seeAccount, seeContract } from '../lib/world';
+import { clock, cut, money, seeAccount, seeContract, live } from '../lib/world';
 import { inWords } from '../lib/words';
 import { Small } from '../paper/Small';
 import './one.css';
@@ -74,6 +74,9 @@ export default function One() {
                 There are no dollars in it, but some other token. Anybody can make one and give it any name, so it may
                 be worth nothing.
               </p>
+            )}
+            {!live && !l.back && (
+              <p>These are test dollars. They are worth nothing, and the way to collect them is the real one.</p>
             )}
             <dl className="facts">
               {l.note && (

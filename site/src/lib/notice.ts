@@ -1,4 +1,7 @@
-import { base, money } from './world';
+import { base, live, money } from './world';
+
+/** The account on GitHub that has this page, if it is one of theirs. */
+export const onGithub = (name: string) => /^([a-z0-9-]+)\.github\.io$/.exec(name)?.[1] ?? '';
 
 /** What a sender tells the owner of a website. It asks for nothing and has to sound like it, because so does a trick. */
 export function notice(l: { name: string; amount: number; note: string; number: string; firm?: number }) {
@@ -6,15 +9,21 @@ export function notice(l: { name: string; amount: number; note: string; number: 
   const until = l.firm
     ? `\nI cannot take it back before ${new Date(l.firm).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.\n`
     : '';
+  // Nobody may think that test money is real, least of all somebody who never asked for it.
+  const dollars = live ? money(l.amount) : `${money(l.amount)} in test dollars`;
+  const trial = live ? '' : '\nThis is a trial on the test network of Stellar. The dollars in it are worth nothing.\n';
+  const page = onGithub(l.name)
+    ? `\nIf you have no page at ${l.name} yet, make a repository with exactly that name. Only you can.\n`
+    : '';
   return {
     link,
-    subject: `${money(l.amount)} for ${l.name}${l.note ? `: ${l.note}` : ''}`,
+    subject: `${dollars} for ${l.name}${l.note ? `: ${l.note}` : ''}`,
     body: `Hello,
 
-I have sent ${money(l.amount)} to ${l.name}${l.note ? ` for: ${l.note}` : ''}.
+I have sent ${dollars} to ${l.name}${l.note ? ` for: ${l.note}` : ''}.
 
-It is held by a public contract on Stellar until the person who runs ${l.name} collects it. To collect it you show that you run the website, the way you do when you ask for its certificate. Nobody will ask you for a password, a fee or a card.
-${until}
+It waits in an account on Stellar that belongs to ${l.name}, until the person who runs it opens that account. You open it by showing that you run the website, the way you do when you ask for its certificate. Nobody will ask you for a password, a fee or a card.
+${page}${until}${trial}
 See it here: ${link}
 Or go there yourself and type ${l.name}. You will find the same money.
 `,

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { forget, keep, posted, type Posted } from '../src/lib/drawer';
 import { notice } from '../src/lib/notice';
-import { readAmount, readTable, share } from '../src/lib/round';
+import { homeOf, readAmount, readTable, share } from '../src/lib/round';
 
 const shelf = new Map<string, string>();
 vi.stubGlobal('localStorage', {
@@ -74,6 +74,26 @@ describe('a table of websites', () => {
   });
 });
 
+describe('the people behind a package', () => {
+  it('are found on their own website first, and else at the account where the code is', () => {
+    expect(homeOf({ homepage: 'https://axios-http.com' })).toBe('axios-http.com');
+    expect(
+      homeOf({
+        homepage: 'https://github.com/npm/node-semver#readme',
+        repository: { url: 'git+https://github.com/npm/node-semver.git' },
+      }),
+    ).toBe('npm.github.io');
+    expect(homeOf({ repository: 'github:Someone/thing' })).toBe('someone.github.io');
+    expect(homeOf({ repository: { url: 'git@github.com:some-one/thing.git' } })).toBe('some-one.github.io');
+  });
+  it('are nobody when the package does not say', () => {
+    expect(homeOf({})).toBe('');
+    expect(homeOf({ homepage: 'https://www.npmjs.com/package/x', repository: { url: 'https://gitlab.com/a/b' } })).toBe(
+      '',
+    );
+  });
+});
+
 describe('what this browser has posted', () => {
   const one: Posted = { name: 'a.example', amount: 5, note: '', at: 1, tx: 'aa', number: null, open: '3' };
   it('keeps a letter once, with the latest that is known of it', () => {
@@ -98,7 +118,9 @@ describe('what the owner is told', () => {
   const l = { name: 'a.example', amount: 1250.5, note: 'Invoice 7', number: '4' };
   it('says how much, for what, and where', () => {
     const n = notice(l);
-    expect(n.subject).toBe('$1,250.50 for a.example: Invoice 7');
+    expect(n.subject).toBe('$1,250.50 in test dollars for a.example: Invoice 7');
+    expect(n.body).toContain('worth nothing');
+    expect(notice({ ...l, name: 'somebody.github.io' }).body).toContain('make a repository with exactly that name');
     expect(n.body).toContain('https://here.example/letter/a.example/4');
     expect(n.body).toContain('Nobody will ask you for a password');
     expect(n.body).not.toContain('cannot take it back');

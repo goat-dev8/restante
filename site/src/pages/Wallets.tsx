@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import type { Kind } from '../lib/signer';
 import { cut, live, money, seeAccount } from '../lib/world';
@@ -20,13 +20,17 @@ export function Wallets({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState<Kind | null>(null);
   const [why, setWhy] = useState('');
   const [key, setKey] = useState('');
+  const latest = useRef<Kind>(undefined);
   const take = async (k: Kind) => {
+    latest.current = k;
     setBusy(k);
     setWhy('');
     try {
       await purse.use(k);
       onClose();
     } catch (e) {
+      // Some wallets do not say that their window was closed. So another one may have been chosen in the meantime.
+      if (latest.current !== k) return;
       setWhy(inWords(e));
       setBusy(null);
     }
