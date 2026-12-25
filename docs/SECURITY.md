@@ -33,7 +33,7 @@ Nobody outside this project has audited the contracts. They have no administrato
 - The P-384 check runs against the 504 vectors of Project Wycheproof and against random numbers from another library.
 - Every byte of a real certificate is changed, one after the other. None passes.
 - 1,500 random calls by three people on three websites: no money appears or disappears, and whatever can be recalled can be paid.
-- `python contracts/tools/mutants.py` takes MUTANTS rules away, one at a time, and checks that a test notices each.
+- `python contracts/tools/mutants.py` takes 132 rules away, one at a time, and checks that a test notices each.
 - The real certificates of the 328 best-known websites that use Let's Encrypt were shown to the live clerk. It read the 140 of the kind it knows, each for its own names and none for another. It refused the rest, which have older kinds of keys.
 - The page is tested in a browser on the live test network: the line is cut after the money has left, the page is closed on the way, two tabs share one wallet.
 

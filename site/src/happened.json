@@ -1,1 +1,35 @@
-{ "site": "goat-dev8.github.io", "steps": [] }
+{
+  "site": "goat-dev8.github.io",
+  "steps": [
+    {
+      "what": "Somebody posts $5. Nobody runs it here yet",
+      "at": "2026-12-25T04:38:24.000Z",
+      "tx": "ef934de12e2a39d838337996152bd282e5778496866898540fe951781d5bd84c"
+    },
+    {
+      "what": "The website shows its certificate and gets its account",
+      "at": "2026-12-25T04:39:19.000Z",
+      "tx": "81b2c8db435a1ebc7e3a00153ccdc1c08b6d5e6ed56bdbc579ad2898ec79b370"
+    },
+    {
+      "what": "It pays $1 to example.org from that account",
+      "at": "2026-12-25T04:39:59.000Z",
+      "tx": "42d2b0153eabeec5b66c9ae9c58e895c872a1435128b20c5564a9c053cd6cd52"
+    },
+    {
+      "what": "It registers an invoice for $2",
+      "at": "2026-12-25T04:40:09.000Z",
+      "tx": "d0efa91a3b5358694177dcb47fcfeb74da24884390c588627b84f84da1b0a011"
+    },
+    {
+      "what": "A customer pays that invoice",
+      "at": "2026-12-25T04:40:24.000Z",
+      "tx": "1b82b8e6832254b5570dc4764134a927d31767165e8ffc8c8655c2d28dc88f6c"
+    },
+    {
+      "what": "Somebody posts $3. It is the owner’s at once",
+      "at": "2026-12-25T04:40:29.000Z",
+      "tx": "41340a41d8feb0a98a09336b290fdc6a7e988bd0ed231f9344a7f0c39a6c6e9e"
+    }
+  ]
+}

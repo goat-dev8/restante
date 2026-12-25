@@ -22,7 +22,16 @@ cd site && npm ci && npm run dev        # http://localhost:4300
 2. Scroll down to **Try to cheat the clerk**. Three buttons take a real public certificate to the live contract, and it refuses each for its own reason.
 3. Be the owner of a real website. A free GitHub page is enough: open **Collect**, write `your-name.github.io`, press **Get my papers**, commit the file that opens, press **It is there**. The certificate comes from Let's Encrypt and goes from your browser to the contract. Nothing of ours is in between.
 
-REAL_CLAIM
+**It has happened.** [goat-dev8.github.io](https://goat-dev8.github.io) is a real website, and its certificate came from Let's Encrypt:
+
+| 25 December 2026, UTC | |
+|---|---|
+| 04:38 | [Somebody posts $5. Nobody runs it here yet](https://stellar.expert/explorer/testnet/tx/ef934de12e2a39d838337996152bd282e5778496866898540fe951781d5bd84c) |
+| 04:39 | [The website shows its certificate and gets its account](https://stellar.expert/explorer/testnet/tx/81b2c8db435a1ebc7e3a00153ccdc1c08b6d5e6ed56bdbc579ad2898ec79b370) |
+| 04:39 | [It pays $1 to example.org from that account](https://stellar.expert/explorer/testnet/tx/42d2b0153eabeec5b66c9ae9c58e895c872a1435128b20c5564a9c053cd6cd52) |
+| 04:40 | [It registers an invoice for $2](https://stellar.expert/explorer/testnet/tx/d0efa91a3b5358694177dcb47fcfeb74da24884390c588627b84f84da1b0a011) |
+| 04:40 | [A customer pays that invoice](https://stellar.expert/explorer/testnet/tx/1b82b8e6832254b5570dc4764134a927d31767165e8ffc8c8655c2d28dc88f6c) |
+| 04:40 | [Somebody posts $3. It is the owner’s at once](https://stellar.expert/explorer/testnet/tx/41340a41d8feb0a98a09336b290fdc6a7e988bd0ed231f9344a7f0c39a6c6e9e) |
 
 ## What it is good for
 
@@ -87,12 +96,12 @@ What it uses of Stellar: contract accounts whose signature is [delegated](contra
 cd site && npm test                     # addresses, tables, certificates, the list of letters
 npx playwright install chromium
 npm run test:pages                      # presses the real buttons and moves test dollars, about two minutes
-cd ../contracts && cargo test           # TESTS tests
-python tools/mutants.py                 # takes MUTANTS rules away, one at a time, and sees that a test notices each
+cd ../contracts && cargo test           # 107 tests
+python tools/mutants.py                 # takes 132 rules away, one at a time, and sees that a test notices each
 ```
 
 To build the contracts, get [stellar-cli 30 or newer](https://github.com/stellar/stellar-cli/releases) and run `stellar contract build`. What comes out has the same hashes as what runs: `sha256sum target/wasm32v1-none/release/*.wasm` and [`site/src/deployments.json`](site/src/deployments.json).
 
-ADDRESSES
+On the Stellar test network: [counter](https://stellar.expert/explorer/testnet/contract/CDO5AACONKIY5373HVB5XYP2P5JWCPELGLJKMQF7HQG5NLOOI6UXPVCE), [clerk](https://stellar.expert/explorer/testnet/contract/CB46NMQ57TTAVMHBY54JFJH5PGVYRIAOHKC5CGYNLLLQFO754GOPW6CY), [invoice](https://stellar.expert/explorer/testnet/contract/CDGED4DA7JRGVASDAH3625KX6VJTYASJHPB5RPQHLUOJIDJ4DALLWJ53). The practice office has [its own](https://stellar.expert/explorer/testnet/contract/CB2RXMYNCL7OFQWDNMOOQMAFDIBX6K76I37W5D6NRC3IIKGJ6G2KEFEQ), with the same code.
 
 Restante has no connection with Let's Encrypt, GitHub or the Stellar Development Foundation. Code: MIT.

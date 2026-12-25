@@ -8,27 +8,29 @@ Counted by the main network itself on 25 December 2026, without sending anything
 
 | Once | XLM |
 |---|---|
-| Upload the code of the clerk | 54.0 |
-| … of the counter | 20.9 |
-| … of the account of a website | 14.1 |
-| … of the invoice desk | 10.9 |
+| Upload the code of the clerk | 65.9 |
+| … of the counter | 21.0 |
+| … of the account of a website | 19.1 |
+| … of the invoice desk | 11.2 |
 | … of a spending card | 13.6 |
-| **Together** | **113.5** |
+| **Together** | **130.8** |
 
 That includes storage for the first 120 days. Creating the contracts and teaching the clerk three authorities adds a few XLM.
 
 | Every year | XLM |
 |---|---|
-| Keep all of that code in storage | about 345 |
+| Keep all of that code in storage | about 400 |
 | Keep the account and the record of one website | about 0.5 |
 
 The code is the dear part, and it costs the same for ten websites as for a million. `npm run keep -- mainnet` shows what is due and pays it with `--spend`. Once the code has less than two months left, each call pays for up to a day of it. If hardly anybody calls and nobody runs `keep`, the network puts the code away. Nothing is lost then, but the next caller has to pay for four months at once. The page refuses to do that to a visitor and says why.
 
 | Each time (measured on the test network) | XLM |
 |---|---|
-| Post a letter to a website | COST_POST |
-| Claim a website | COST_CLAIM |
-| Pay from the account of a website | COST_SEND |
+| Post the first letter to a website, which puts its account in place | 0.15 |
+| Post to a website that has an owner here | 0.001 |
+| Claim a website | 0.09 |
+| Pay from the account of a website | 0.01 |
+| Register an invoice | 0.10 |
 
 ## Before the first real dollar
 
