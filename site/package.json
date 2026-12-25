@@ -15,7 +15,8 @@
     "deploy": "node tools/deploy.mjs",
     "keep": "node tools/keep.mjs",
     "claim": "node tools/claim.mjs",
-    "test:pages": "playwright test"
+    "test:pages": "playwright test",
+    "watch": "node tools/watch.mjs"
   },
   "dependencies": {
     "@albedo-link/intent": "0.12.0",

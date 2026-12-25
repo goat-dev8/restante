@@ -67,3 +67,9 @@ certbot renew --deploy-hook 'cd /opt/restante/site && SECRET=S… npm run claim 
 ```
 
 `G…` keeps the website. `SECRET` only pays the fee, so it can belong to a wallet with a few XLM and nothing else. The key of the certificate stays on the server.
+
+If somebody else ever shows papers for your website, you have seven days, or 28 if you object. This tells you, and also when the papers run out or money is waiting. It needs no key:
+
+```bash
+0 9 * * * cd /opt/restante/site && npm run --silent watch -- mainnet example.com || mail -s 'Restante' you@example.com
+```
