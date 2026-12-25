@@ -1,11 +1,11 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import { ageOf, type Age } from '../lib/age';
 import type { Bill } from '../lib/bills';
 import { asAddress } from '../lib/names';
-import { cut, live, money, seeTx } from '../lib/world';
+import { cut, live, money, seeTx, practice } from '../lib/world';
 import { Typed } from '../paper/Typed';
 import { usePurse } from '../purse';
 import { Wallets } from './Wallets';
@@ -87,18 +87,25 @@ function Check() {
       <h1>Did they really send this?</h1>
       <p className="desk__lead">An invoice in an email can be changed on its way: one new account number, and the money is gone. Show the file here. If the website registered it, you will see which one, and you can pay it without typing any account number at all.</p>
       <Drop title="Choose the invoice" onFile={(f) => void ask(f)}>
-        <p>
-          Nothing at hand? Try{' '}
-          {SAMPLES.map(([n, say], i) => (
-            <span key={n}>
-              {i > 0 && ' or '}
-              <button type="button" className="quiet" onClick={() => void sample(n)}>
-                {say}
-              </button>
-            </span>
-          ))}
-          .
-        </p>
+        {!live && !practice && (
+          <p>
+            Nothing at hand? Try{' '}
+            {SAMPLES.map(([n, say], i) => (
+              <span key={n}>
+                {i > 0 && ' or '}
+                <button type="button" className="quiet" onClick={() => void sample(n)}>
+                  {say}
+                </button>
+              </span>
+            ))}
+            .
+          </p>
+        )}
+        {practice && (
+          <p>
+            Nothing at hand? <Link to="/collect">Be the owner of a website</Link> and register any file. Then show it here.
+          </p>
+        )}
       </Drop>
       <div className="desk__say" role="status">
         <AnimatePresence mode="wait">

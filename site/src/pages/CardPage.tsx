@@ -11,10 +11,12 @@ import { Wallets } from './Wallets';
 
 const DAY = 86_400;
 type Row = { site: string; limit: string; proved: boolean };
-const START: Row[] = [
-  { site: 'goat-dev8.github.io', limit: '5', proved: true },
-  { site: 'example.org', limit: '3', proved: true },
-];
+const START: Row[] = live
+  ? [{ site: '', limit: '5', proved: true }]
+  : [
+      { site: 'goat-dev8.github.io', limit: '5', proved: true },
+      { site: 'example.org', limit: '3', proved: true },
+    ];
 const wordsOf = async (e: unknown) => (await import('../lib/stellar')).inWords(e);
 
 /** A wallet for somebody you trust a little. The rule is a website that a person can read. */
@@ -203,7 +205,7 @@ function Mine({ card, state, look, onNew }: { card: Card; state: { lines: Line[]
             {busy === 'use' ? 'Asking the card' : 'Pay'}
           </button>
         </form>
-        <p>Try a website that is not on it, more than is left, or example.org, whose owner has shown no papers.</p>
+        {!live && <p>Try a website that is not on it, more than is left, or example.org, whose owner has shown no papers.</p>}
         <div className="use__said" role="status">
           {said && (
             <>

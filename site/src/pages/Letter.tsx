@@ -59,7 +59,7 @@ export function Letter() {
       <Fold id="cheat">
         <Cheat />
       </Fold>
-      {happened.steps.length > 0 && (
+      {!live && happened.steps.length > 0 && (
         <Fold id="happened">
           <h2>It has happened</h2>
           <div className="letter__two happened">
