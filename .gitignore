@@ -9,3 +9,5 @@ site/scripts/
 shots.local/
 *.local/
 .vercel/
+test-results/
+playwright-report/

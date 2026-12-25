@@ -8,7 +8,7 @@ import { clock, cut, money, seeAccount, seeContract, world } from '../lib/world'
 import { Small } from '../paper/Small';
 import './one.css';
 
-type Seen = { letter: Letter | null; site: Site } | null;
+type Seen = { letter: Letter | null | 'asleep'; site: Site } | null;
 
 /** One letter with a page of its own. The sender passes it on, and the owner of the website reads it. */
 export default function One() {
@@ -34,7 +34,8 @@ export default function One() {
         <h1>There is no such letter.</h1>
       </main>
     );
-  const l = seen?.letter;
+  const asleep = seen?.letter === 'asleep';
+  const l = seen && seen.letter !== 'asleep' ? seen.letter : null;
   return (
     <main className="one">
       <div className="one__letter">
@@ -45,8 +46,8 @@ export default function One() {
         {why && <p className="no">{why}</p>}
         {seen && !l && (
           <>
-            <h1>This letter is not here any more</h1>
-            <p>Its sender has taken it back, or it never existed.</p>
+            <h1>{asleep ? 'Nothing is here now' : 'This letter is not here any more'}</h1>
+            <p>{asleep ? 'Either nobody has written to this website yet, or its account has not been touched for months. Then the network has put it away, and what is in it is safe.' : 'Its sender has taken it back, or it never existed.'}</p>
           </>
         )}
         {l && (

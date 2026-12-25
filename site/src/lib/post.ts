@@ -45,10 +45,13 @@ const open = (number: number, l: Raw, done: number): Letter => ({
   theirs: number < done,
 });
 
-/** One letter by its number, or null when its sender has taken it back. */
-export async function letterTo(name: string, number: number): Promise<Letter | null> {
+/**
+ * One letter by its number, or null when its sender has taken it back. It is 'asleep' when nobody has touched the account
+ * for months: the network then puts it away until the next payment wakes it, and what is in it stays in it.
+ */
+export async function letterTo(name: string, number: number): Promise<Letter | null | 'asleep'> {
   const box = boxOf(name);
-  if (!(await exists(box))) return null;
+  if (!(await exists(box))) return 'asleep';
   const [state, list] = await Promise.all([ask<State>(box, 'state'), ask<[number, Raw][]>(box, 'letters', val.count(number), val.count(1))]);
   return list.map(([n, l]) => open(n, l, state.done))[0] ?? null;
 }

@@ -8,7 +8,7 @@ import { usePurse } from '../purse';
 import './sent.css';
 import { Tell } from './Tell';
 
-type State = 'On its way' | 'Held' | 'Collected' | 'Delivered' | 'Returned';
+type State = 'On its way' | 'Held' | 'Asleep' | 'Collected' | 'Delivered' | 'Returned';
 const key = (p: Posted) => `${p.tx}/${p.name}/${p.index ?? 0}`;
 
 /** The cabinet behind the counter, with the letters of this wallet. What it says is read from the network. */
@@ -34,14 +34,19 @@ export default function Sent() {
         if (p.back) return [key(p), 'Returned'];
         if (p.number === null) return [key(p), 'Delivered'];
         const l = await letterTo(p.name, p.number);
-        return [key(p), !l ? 'Returned' : l.theirs ? 'Collected' : 'Held'];
+        return [key(p), l === 'asleep' ? 'Asleep' : !l ? 'Returned' : l.theirs ? 'Collected' : 'Held'];
       }),
     );
     setStates(Object.fromEntries(found));
+    return all.some((p) => p.open);
   }, [id]);
   useEffect(() => {
     document.title = 'Sent | Restante';
-    look().catch(async (e: unknown) => setWhy((await import('../lib/stellar')).inWords(e)));
+    let wait: ReturnType<typeof setTimeout>;
+    // While something is on its way, this asks again until the network has said what became of it.
+    const watch = (): Promise<void> => look().then((open) => void (open && (wait = setTimeout(() => void watch().catch(() => {}), 4000))));
+    watch().catch(async (e: unknown) => setWhy((await import('../lib/stellar')).inWords(e)));
+    return () => clearTimeout(wait);
   }, [look]);
   const back = async (p: Posted) => {
     setBusy(key(p));
@@ -75,7 +80,7 @@ export default function Sent() {
         <ul className="cabinet__holes">
           {list.map((p) => {
             const state = states[key(p)];
-            const held = state === 'Held';
+            const held = state === 'Held' || state === 'Asleep';
             return (
               <li key={key(p)} className="cell">
                 <div className="cell__in">
@@ -84,6 +89,7 @@ export default function Sent() {
                 <div className="cell__tag">
                   <span>
                     <b>{state ?? 'Looking'}</b> {clock(p.returned ?? p.at)}
+                    {state === 'Asleep' && <>, safe, but nobody has touched this account for months</>}
                     {held && p.firm! > Date.now() && <>, promised until {clock(p.firm!)}</>}
                   </span>
                   <span className="cell__do">
