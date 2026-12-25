@@ -63,7 +63,7 @@ export const world = {
 };
 
 /** Where the code is, once everybody can see it. */
-export const source = '';
+export const source = 'https://github.com/goat-dev8/restante';
 
 export const seeTx = (id: string) => `${world.explorer}/tx/${id}`;
 export const seeContract = (id: string) => `${world.explorer}/contract/${id}`;
