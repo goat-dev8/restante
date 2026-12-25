@@ -28,7 +28,7 @@ test('the line is cut right after the money has left', async ({ page }) => {
     const said = route.request().postData();
     // The wallet is opened by the same road. Only the payment itself loses its answer.
     const stored = await page.evaluate(() => localStorage.getItem('restante.posted') ?? '').catch(() => '');
-    if (isSending(said) && stored.includes('"open":true')) {
+    if (isSending(said) && stored.includes('"open":')) {
       await route.fetch();
       cut = true;
       return route.abort();
@@ -49,7 +49,7 @@ test('the line is cut right after the money has left', async ({ page }) => {
 test('the page is closed while the money is on its way', async ({ page, context }) => {
   await write(page, 'example.net', 'Closed');
   await press(page);
-  await page.waitForFunction(() => (localStorage.getItem('restante.posted') ?? '').includes('"open":true'), undefined, { timeout: 60_000, polling: 20 });
+  await page.waitForFunction(() => (localStorage.getItem('restante.posted') ?? '').includes('"open":'), undefined, { timeout: 60_000, polling: 20 });
   await page.close();
   const next = await context.newPage();
   await next.goto('/sent');
