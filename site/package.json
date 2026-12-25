@@ -11,8 +11,11 @@
     "dev": "vite --port 4300",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4301",
-    "test": "vitest run",
-    "deploy": "node tools/deploy.mjs"
+    "test": "vitest run test",
+    "deploy": "node tools/deploy.mjs",
+    "keep": "node tools/keep.mjs",
+    "claim": "node tools/claim.mjs",
+    "test:pages": "playwright test"
   },
   "dependencies": {
     "@albedo-link/intent": "0.12.0",
@@ -34,5 +37,9 @@
     "typescript": "5.9.3",
     "vite": "8.4.6",
     "vitest": "5.1.2"
+  },
+  "overrides": {
+    "axios": "1.23.0",
+    "semver": "7.8.6"
   }
 }
