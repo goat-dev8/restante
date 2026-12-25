@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom';
 
 import { asAddress } from '../lib/names';
 import type { Letter } from '../lib/post';
-import { clock, cut, money, seeContract, seeTx } from '../lib/world';
+import { clock, cut, money, seeContract, seeTx, world } from '../lib/world';
 import { usePurse } from '../purse';
+import { Cash } from './Cash';
 
 /** A date for any calendar, two weeks before the papers run out. */
 const reminder = (name: string, until: number) => {
@@ -93,6 +94,7 @@ export function SiteAccount({ name, until, box, dollars, letters, onChange }: { 
           Register an invoice
         </Link>
       </div>
+      {world.anchor && <Cash name={name} box={box} dollars={dollars} onChange={onChange} />}
       <div role="status">
         {say.done && (
           <p>

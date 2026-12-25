@@ -221,3 +221,11 @@
   padding: 6px 0;
   overflow-wrap: anywhere;
 }
+.own__cash {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+}
+.own__cash .row {
+  align-items: baseline;
+}

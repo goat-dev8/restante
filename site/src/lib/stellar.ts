@@ -1,4 +1,4 @@
-import { Account, Address, hash, humanizeEvents, nativeToScVal, Operation, rpc, scValToNative, StrKey, type Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import { Account, Address, hash, humanizeEvents, type Memo, nativeToScVal, Operation, rpc, scValToNative, StrKey, type Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 
 import type { Signer } from './signer';
 import { world } from './world';
@@ -110,8 +110,8 @@ export const val = {
   form: (o: Record<string, xdr.ScVal>) => xdr.ScVal.scvMap(Object.keys(o).sort().map((k) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: o[k]! }))),
 };
 
-const call = (from: Account, contract: string, fn: string, args: xdr.ScVal[]) =>
-  new TransactionBuilder(from, { fee: '2000000', networkPassphrase: world.network }).addOperation(Operation.invokeContractFunction({ contract, function: fn, args })).setTimeout(90).build();
+const call = (from: Account, contract: string, fn: string, args: xdr.ScVal[], memo?: Memo) =>
+  new TransactionBuilder(from, { fee: '2000000', networkPassphrase: world.network, memo }).addOperation(Operation.invokeContractFunction({ contract, function: fn, args })).setTimeout(90).build();
 
 /**
  * The number with which this contract refused. When an account says no to a signature, the network only answers that
@@ -153,6 +153,11 @@ export class Unsure extends Error {
 /** Sends a call and waits until it is written down. */
 export async function act<T>(who: Signer, contract: string, fn: string, ...args: xdr.ScVal[]): Promise<{ tx: string; value: T }> {
   return actAndTell<T>(who, undefined, contract, fn, ...args);
+}
+
+/** The same, with a memo on the transaction, for those who tell payments apart by it. */
+export async function actWith<T>(memo: Memo | undefined, who: Signer, contract: string, fn: string, ...args: xdr.ScVal[]): Promise<{ tx: string; value: T }> {
+  return submit<T>(who, (await server.prepareTransaction(call(await server.getAccount(who.id), contract, fn, args, memo))) as Transaction);
 }
 
 /** The same. `told` hears the number of the transaction before it is sent, so that it can be found again whatever happens. */

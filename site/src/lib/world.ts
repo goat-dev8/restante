@@ -10,6 +10,8 @@ const NETWORKS = {
     /** Circle's dollar. */
     dollar: 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA',
     dollarBy: 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
+    /** Turns dollars into money at a bank. This one belongs to the Stellar Development Foundation and pays out nothing real. */
+    anchor: 'testanchor.stellar.org',
   },
   mainnet: {
     rpc: 'https://mainnet.sorobanrpc.com',
@@ -18,6 +20,8 @@ const NETWORKS = {
     explorer: 'https://stellar.expert/explorer/public',
     dollar: 'CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75',
     dollarBy: 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN',
+    /** Whoever runs this page chooses one that lets contracts log in (SEP-45). Without one the page does not offer it. */
+    anchor: (import.meta.env.VITE_ANCHOR as string | undefined) ?? '',
   },
 };
 
