@@ -6,31 +6,31 @@ Everything is ready for it, and nothing is there yet. This is what it takes.
 
 Counted by the main network itself on 25 December 2026, without sending anything (`npm run deploy -- mainnet`):
 
-| Once | XLM |
-|---|---|
-| Upload the code of the clerk | 65.9 |
-| … of the counter | 21.0 |
-| … of the account of a website | 19.1 |
-| … of the invoice desk | 11.2 |
-| … of a spending card | 13.6 |
-| **Together** | **130.8** |
+| Once                          | XLM       |
+| ----------------------------- | --------- |
+| Upload the code of the clerk  | 65.9      |
+| … of the counter              | 21.0      |
+| … of the account of a website | 19.1      |
+| … of the invoice desk         | 11.2      |
+| … of a spending card          | 13.6      |
+| **Together**                  | **130.8** |
 
 That includes storage for the first 120 days. Creating the contracts and teaching the clerk three authorities adds a few XLM.
 
-| Every year | XLM |
-|---|---|
-| Keep all of that code in storage | about 400 |
+| Every year                                     | XLM       |
+| ---------------------------------------------- | --------- |
+| Keep all of that code in storage               | about 400 |
 | Keep the account and the record of one website | about 0.5 |
 
 The code is the dear part, and it costs the same for ten websites as for a million. `npm run keep -- mainnet` shows what is due and pays it with `--spend`. Once the code has less than two months left, each call pays for up to a day of it. If hardly anybody calls and nobody runs `keep`, the network puts the code away. Nothing is lost then, but the next caller has to pay for four months at once. The page refuses to do that to a visitor and says why.
 
-| Each time (measured on the test network) | XLM |
-|---|---|
-| Post the first letter to a website, which puts its account in place | 0.15 |
-| Post to a website that has an owner here | 0.001 |
-| Claim a website | 0.09 |
-| Pay from the account of a website | 0.01 |
-| Register an invoice | 0.10 |
+| Each time (measured on the test network)                            | XLM   |
+| ------------------------------------------------------------------- | ----- |
+| Post the first letter to a website, which puts its account in place | 0.15  |
+| Post to a website that has an owner here                            | 0.001 |
+| Claim a website                                                     | 0.09  |
+| Pay from the account of a website                                   | 0.01  |
+| Register an invoice                                                 | 0.10  |
 
 ## Before the first real dollar
 
@@ -47,7 +47,7 @@ SECRET=S… npm run deploy -- mainnet --spend    # does it, reads everything bac
 VITE_NETWORK=mainnet npm run build             # the page for the main network
 ```
 
-On the main network the page asks for a wallet of your own (Freighter or Albedo) and never makes one. Test money, sample invoices and the word "test" are gone.
+On the main network the page asks for a wallet of your own (Varial, which was called Freighter, or Albedo) and never makes one. Test money, sample invoices and the word "test" are gone.
 
 To offer payouts to a bank, build with `VITE_ANCHOR=` and the domain of a cash desk that lets contracts log in (SEP-45). Without one the page does not show that button.
 

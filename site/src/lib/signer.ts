@@ -3,7 +3,7 @@ import { hash, type Keypair, type Transaction, TransactionBuilder, type xdr } fr
 import { No } from './words';
 import { live, world } from './world';
 
-export type Kind = 'test' | 'freighter' | 'albedo';
+export type Kind = 'test' | 'varial' | 'albedo';
 
 /** Somebody who can say yes: a wallet of the visitor, or the test wallet in this browser. */
 export type Signer = {
@@ -34,20 +34,20 @@ const said = (e: unknown) => {
   );
 };
 
-export async function freighter(known?: string): Promise<Signer> {
-  const f = await import('@stellar/freighter-api');
+export async function varial(known?: string): Promise<Signer> {
+  const f = await import('@stellar/varial-sdk');
   if (!(await f.isConnected()).isConnected)
-    throw new No('Freighter is not installed in this browser. It is at freighter.app.');
+    throw new No('Varial, which was called Freighter, is not installed in this browser. It is at varialwallet.com.');
   const { address, error } = await f.requestAccess();
   if (error || !address) throw said(error ?? 'no account');
-  if (known && known !== address) throw new No('Freighter shows another account now. Connect it again.');
+  if (known && known !== address) throw new No('Varial shows another account now. Connect it again.');
   const at = await f.getNetworkDetails();
   if (at.networkPassphrase !== world.network)
-    throw new No(`Freighter is on another network. Switch it to ${live ? 'the main network' : 'Test Net'}.`);
+    throw new No(`Varial is on another network. Switch it to ${live ? 'the main network' : 'Test Net'}.`);
   const opts = { networkPassphrase: world.network, address };
   return {
     id: address,
-    kind: 'freighter',
+    kind: 'varial',
     async sign(t) {
       const r = await f.signTransaction(t.toXDR(), opts);
       if (r.error) throw said(r.error);
@@ -80,7 +80,7 @@ export async function albedo(known?: string): Promise<Signer> {
       return back(r.signed_envelope_xdr);
     },
     approve: async () => {
-      throw new No('Albedo cannot approve for the account of a website. Use Freighter for that.');
+      throw new No('Albedo cannot approve for the account of a website. Use Varial for that.');
     },
   };
 }

@@ -2,7 +2,9 @@
 
 Send money to a website, even one that has never heard of you.
 
-For a hundred years you could write to somebody without knowing where they lived. You wrote their name and two words, *poste restante*, and the post office held the letter until they came with their papers. Restante is that counter, for dollars on Stellar. The name on the envelope is a web address, and the papers are the website's own certificate.
+You use the work of people you have never met. You know their website or their GitHub page. You do not know their name, their bank or their country, and they have no wallet. Restante lets you send them dollars anyway. The money waits in a Stellar account that belongs to the website. Whoever runs the website opens that account with the website's own certificate, which a contract checks by itself. If nobody comes, you take the money back.
+
+For a hundred years the post did this for letters. You wrote a name and two words, _poste restante_, and the office held the letter until somebody came with their papers.
 
 **Live on the test network: <https://restante-post.vercel.app>**
 
@@ -14,40 +16,31 @@ No keys, no accounts, no settings. Node 22 or newer.
 cd site && npm ci && npm run dev        # http://localhost:4300
 ```
 
-**In one minute, both sides.** Open the [practice office](https://restante-post.vercel.app/practice), post $5 to any name, press **Now be the owner**. There, the page plays the certificate authority, so anybody can be the owner of anything. The contracts are the same as the real ones.
+**Both sides, in a minute.** Open the [practice office](https://restante-post.vercel.app/practice/), press **Give me a name**, post $5, press **Now be the owner**. There, the page plays the certificate authority, so anybody can be the owner of anything. The contracts are the same as the real ones.
 
-**The real thing.**
+**The real office.**
 
-1. **Write** a web address, choose a stamp, press **Post it**. The page makes a test wallet for you. The first time takes about 20 seconds, then about 7. **Return to sender** brings the money back.
-2. Scroll down to **Try to cheat the clerk**. Three buttons take a real public certificate to the live contract, and it refuses each for its own reason.
+1. Give your `package.json` to [Many at once](https://restante-post.vercel.app/many). It finds the websites of the people behind your packages, or the GitHub page of the account where the code is, and shares a sum between them with one signature. Or write one address on the envelope and press **Post it**. The page makes a test wallet for you, which takes about 20 seconds the first time.
+2. Under **Sent**, take back what nobody has collected.
 3. Be the owner of a real website. A free GitHub page is enough: open **Collect**, write `your-name.github.io`, press **Get my papers**, commit the file that opens, press **It is there**. The certificate comes from Let's Encrypt and goes from your browser to the contract. Nothing of ours is in between.
+4. Scroll down to **Try to cheat the clerk**. Three buttons take a real public certificate to the live contract, and it refuses each for its own reason. We have also sent the three as transactions, linked below.
 
-**It has happened.** [goat-dev8.github.io](https://goat-dev8.github.io) is a real website, and its certificate came from Let's Encrypt:
+**Our own first letter.** [goat-dev8.github.io](https://goat-dev8.github.io) is a page of ours, so that we could try both sides with a real certificate from Let's Encrypt. We sent the money and we collected it. Nobody else has claimed a website yet.
 
-| 25 December 2026, UTC | |
-|---|---|
-| 04:38 | [Somebody posts $5. Nobody runs it here yet](https://stellar.expert/explorer/testnet/tx/ef934de12e2a39d838337996152bd282e5778496866898540fe951781d5bd84c) |
-| 04:39 | [The website shows its certificate and gets its account](https://stellar.expert/explorer/testnet/tx/81b2c8db435a1ebc7e3a00153ccdc1c08b6d5e6ed56bdbc579ad2898ec79b370) |
-| 04:39 | [It pays $1 to example.org from that account](https://stellar.expert/explorer/testnet/tx/42d2b0153eabeec5b66c9ae9c58e895c872a1435128b20c5564a9c053cd6cd52) |
-| 04:40 | [It registers an invoice for $2](https://stellar.expert/explorer/testnet/tx/d0efa91a3b5358694177dcb47fcfeb74da24884390c588627b84f84da1b0a011) |
-| 04:40 | [A customer pays that invoice](https://stellar.expert/explorer/testnet/tx/1b82b8e6832254b5570dc4764134a927d31767165e8ffc8c8655c2d28dc88f6c) |
-| 04:40 | [Somebody posts $3. It is the owner’s at once](https://stellar.expert/explorer/testnet/tx/41340a41d8feb0a98a09336b290fdc6a7e988bd0ed231f9344a7f0c39a6c6e9e) |
+| UTC                |                                                                                                                                                                        |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 25 December, 04:38 | [We post $5 to it, from a wallet that is not the owner’s](https://stellar.expert/explorer/testnet/tx/ef934de12e2a39d838337996152bd282e5778496866898540fe951781d5bd84c) |
+| 25 December, 04:39 | [It shows its certificate and gets its account](https://stellar.expert/explorer/testnet/tx/81b2c8db435a1ebc7e3a00153ccdc1c08b6d5e6ed56bdbc579ad2898ec79b370)           |
+| 25 December, 04:40 | [It registers an invoice for $2](https://stellar.expert/explorer/testnet/tx/d0efa91a3b5358694177dcb47fcfeb74da24884390c588627b84f84da1b0a011)                          |
+| 25 December, 04:40 | [We pay that invoice, as a customer would](https://stellar.expert/explorer/testnet/tx/1b82b8e6832254b5570dc4764134a927d31767165e8ffc8c8655c2d28dc88f6c)                |
+| 25 December, 04:40 | [We post $3 more. It is the owner’s at once](https://stellar.expert/explorer/testnet/tx/41340a41d8feb0a98a09336b290fdc6a7e988bd0ed231f9344a7f0c39a6c6e9e)              |
+| 25 December, 18:13 | [It pays $1 out of that account, to its owner’s wallet](https://stellar.expert/explorer/testnet/tx/8441ad75eeb323aafeb4708496425b5d7ec706b4a5299e1c61e33319eaf3b1e4)   |
 
-## What it is good for
+## What else the account of a website is good for
 
-- **An invoice with a new account number.** Changing one digit in an emailed invoice is an old and expensive trick. [Drop the file](https://restante-post.vercel.app/invoice): either the website in it registered exactly this file, or nobody ever sent it. The money goes to the account of the website.
-- **Many at once.** A table of suppliers, or the `package.json` of a project, to thank the websites behind its packages. One signature.
-- **A card for an agent.** It pays the websites you name, up to a limit a day, and nobody else. The rule is an address that a person can read, and the account itself says no. It works with x402, the way programs pay for web pages, [through the public facilitator](https://stellar.expert/explorer/testnet/tx/8e76744cef1ed85f65dc282258f76184d5e7a370be9e1b9d349a62d686f610ab). The agent needs no XLM.
-- **An account for every website.** After the claim, a website can be paid, pay, sign for contracts, and log in at a cash desk to pay out to a bank, all in its own name. When the site is sold, the account goes with it.
-
-Try the last one: make a card on [the page](https://restante-post.vercel.app/card), open **Give it to a program**, and copy the two lines.
-
-```bash
-cd site
-npm run paid-page -- goat-dev8.github.io                             # a page that costs a cent, on port 4402
-CARD=C… KEY=S… npm run pay -- http://localhost:4402                  # in another terminal. The agent pays and reads it
-npm run paid-page -- somebody-else.example                           # now the money would go elsewhere, and the card says no
-```
+- **Invoices.** A website can register the invoices it sends. Whoever gets one [drops the file](https://restante-post.vercel.app/invoice), sees whether it is one of them, and pays it without typing an account number. It helps against a changed account number only where the sender takes part.
+- **A card for a program.** An account that pays the websites you name, up to a limit a day, and nobody else. It works with x402 as it is, [through the public facilitator](https://stellar.expert/explorer/testnet/tx/8e76744cef1ed85f65dc282258f76184d5e7a370be9e1b9d349a62d686f610ab): `npm run paid-page` and `npm run pay` in `site` are both ends of that.
+- **A name on Stellar.** The website can pay, sign for contracts, and log in at a cash desk to pay out to a bank, in its own name. When the site is sold, the account goes with it.
 
 ## How it works
 
@@ -68,26 +61,26 @@ sequenceDiagram
     O->>A: pay, sign, collect
 ```
 
-| Contract | What it does |
-|---|---|
+| Contract                       | What it does                                                                                                                        |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
 | [`webcert`](contracts/webcert) | Reads a certificate and checks its P-384 signature. The network has no built-in check for that curve, so this one is written for it |
-| [`clerk`](contracts/clerk) | Knows two roots of Let's Encrypt from its first day and learns the authorities below them from anybody who shows their certificate |
-| [`counter`](contracts/counter) | Takes letters and claims, and knows who runs which website |
-| [`pobox`](contracts/pobox) | The account of one website. Its address follows from the name. It has no key: it passes every question on to its keeper |
-| [`invoice`](contracts/invoice) | Which website sent which file |
-| [`card`](contracts/card) | An account that pays only the websites on its list |
+| [`clerk`](contracts/clerk)     | Knows two roots of Let's Encrypt from its first day and learns the authorities below them from anybody who shows their certificate  |
+| [`counter`](contracts/counter) | Takes letters and claims, and knows who runs which website                                                                          |
+| [`pobox`](contracts/pobox)     | The account of one website. Its address follows from the name. It has no key: it passes every question on to its keeper             |
+| [`invoice`](contracts/invoice) | Which website sent which file                                                                                                       |
+| [`card`](contracts/card)       | An account that pays only the websites on its list                                                                                  |
 
 What it uses of Stellar: contract accounts whose signature is [delegated](contracts/pobox/src/lib.rs) to another account (CAP-71, protocol 27), addresses that exist before their contract does, `secp256r1` for the certificate's key, storage that pays its own rent in small parts (protocol 26), USDC, muxed addresses for exchanges, SEP-45 and SEP-24 for payouts, x402 for agents. The [page](site) has no server. It talks to Stellar, to Let's Encrypt and to the public name service.
 
 ## What stops a thief
 
-| They try | What happens |
-|---|---|
-| The certificate of another website | refused: the name is not the one asked for |
-| A copy of the right certificate, which anybody can download | refused: not made in the last two hours, and there is no signature by its key |
-| A certificate with one letter changed | refused: the signature does not fit |
-| An owner's signature for another account | refused: the account is part of what was signed |
-| Breaking into a website that has an owner here | seven days of waiting, 28 if the owner objects, and fresh papers of the owner end it |
+| They try                                                    | What happens                                                                                                                                                                                 |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The certificate of another website                          | [refused](https://stellar.expert/explorer/testnet/tx/76874960d7385f6056af0d5b7ed060c52aaaf455430370a2d32a5f299ea6b775): the name is not the one asked for                                    |
+| A copy of the right certificate, which anybody can download | [refused](https://stellar.expert/explorer/testnet/tx/3144b7fc9bf337a8cfb4655199874b8382d7d5239da9a4804cd005ca2676c09a): not made in the last two hours, and there is no signature by its key |
+| A certificate with one letter changed                       | [refused](https://stellar.expert/explorer/testnet/tx/bfd83b049a29aa4b8a08a5a1e440667a91f87667bdc1a9b778f807f7edb78064): the signature does not fit                                           |
+| An owner's signature for another account                    | refused: the account is part of what was signed                                                                                                                                              |
+| Breaking into a website that has an owner here              | seven days of waiting, 28 if the owner objects, and fresh papers of the owner end it                                                                                                         |
 
 [docs/SECURITY.md](docs/SECURITY.md) says who is trusted with what, what cannot be repaired, and how it was tested.
 

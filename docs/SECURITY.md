@@ -4,20 +4,21 @@ Nobody outside this project has audited the contracts. They have no administrato
 
 ## Who is trusted with what
 
-| | Can | Cannot |
-|---|---|---|
-| **Let's Encrypt** | give a certificate for a website to somebody who does not run it, and with it the website's account, after the wait | touch a letter that its sender has recalled, or move anything without a claim that everybody can see |
-| **Whoever controls the website now** | claim its account | take it from a keeper in less than seven days, or in less than 28 if the keeper objects |
-| **The keeper** | pay and sign as the website for 90 days after a proof. For another 90 days, take out what is there | give anybody an allowance, or touch a letter that its sender can still recall |
-| **The sender** | recall a letter until somebody claims the website | recall it after that, or before a date they promised |
-| **This page** | show you something wrong | take anything: it holds no money and has no server. What a certificate signs is put together in your browser and names one account |
-| **Us** | nothing | anything |
+|                                                          | Can                                                                                                                 | Cannot                                                                                                                                   |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **Let's Encrypt**                                        | give a certificate for a website to somebody who does not run it, and with it the website's account, after the wait | touch a letter that its sender has recalled, or move anything without a claim that everybody can see                                     |
+| **Whoever controls the website now**                     | claim its account                                                                                                   | take it from a keeper in less than seven days, or in less than 28 if the keeper objects                                                  |
+| **The keeper**                                           | pay and sign as the website for 90 days after a proof. For another 90 days, take out what is there                  | give anybody an allowance, or touch a letter that its sender can still recall                                                            |
+| **The sender**                                           | recall a letter until somebody claims the website                                                                   | recall it after that, or before a date they promised                                                                                     |
+| **This page**                                            | show you something wrong                                                                                            | take anything: it holds no money and has no server. What a certificate signs is put together in your browser and names one account       |
+| **The server that the page asks** (a public Stellar RPC) | be silent, or show you wrong balances and names                                                                     | get a signature for something you did not ask for: the page reads every approval before it is signed, and works out all addresses itself |
+| **Us**                                                   | nothing                                                                                                             | anything                                                                                                                                 |
 
 ## Decisions that you should know about
 
 - **An unclaimed website belongs to whoever controls it first.** Somebody who breaks into a site that nobody has claimed can collect what is there. A site that has claimed its account once is protected by the wait.
 - **A certificate is taken for two hours** after it was made, once, and only with a signature by its own key. A copy of it, which anybody can download, is worth nothing.
-- **Let's Encrypt only, and only this kind of signature.** The clerk knows two of its roots by their keys, until 2040, and learns the authorities below them from certificates that anybody can show. One day certificates will be signed in another way, because of quantum computers. Then no new proof is possible with these contracts. Nothing is locked in by that: senders recall what nobody has claimed, and the last keeper of a website has 90 days more to take out what is theirs. What would stay are plain transfers to a website that nobody keeps.
+- **Let's Encrypt only, and only this kind of signature.** The clerk knows two of its roots by their keys, until 2040, and learns the authorities below them from certificates that anybody can show. One day certificates will be signed in another way, because of quantum computers. Then no new proof is possible with these contracts. Nothing is locked in by that: senders recall what nobody has claimed, and the last keeper of a website has 90 days more to take out what is theirs. What would stay are plain transfers to a website that nobody keeps. New contracts could learn the new way, but every website would have another address with them.
 - **No allowances.** A token keeps an allowance by itself, so a former owner could use one against the next. The account of a website refuses to give any. Apps that need one do not work with it.
 - **A website is worth what is in its account.** Whoever holds a website for seven days, or 28 after an objection, gets the account with everything in it. Move money out that does not have to be there, and let `npm run watch` tell you when somebody else shows papers.
 - **A card's limit is for a period that begins with a payment.** Around the end of one, up to twice the limit can go in a short time.

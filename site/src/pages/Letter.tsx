@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 
 import type { Papers } from '../lib/papers';
 import happened from '../happened.json';
+import refused from '../refused.json';
 import { live, seeContract, seeTx, source, world } from '../lib/world';
 import { someShop } from '../lib/names';
 import { codeOf } from '../lib/words';
@@ -269,7 +270,7 @@ const WHY = [
   ],
 ];
 
-type Trick = { id: string; say: string; door: string; code: number; mark: string; why: string };
+type Trick = { id: keyof typeof refused; say: string; door: string; code: number; mark: string; why: string };
 const TRICKS: Trick[] = [
   {
     id: 'other',
@@ -390,6 +391,15 @@ function Cheat() {
               <p className="cheat__raw">
                 Error(Contract, #{said.code}) after {(said.ms / 1000).toFixed(1)} seconds
               </p>
+              {!live && said.code === said.t.code && (
+                <p>
+                  Your question was only asked, not sent.{' '}
+                  <a href={seeTx(refused[said.t.id])} target="_blank" rel="noreferrer">
+                    We have sent the same once
+                  </a>
+                  , and the network has kept the refusal.
+                </p>
+              )}
             </>
           )}
         </div>

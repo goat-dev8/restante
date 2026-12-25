@@ -9,7 +9,7 @@ import { Copy } from '../paper/copy';
 import './wallets.css';
 
 const NAMES: Record<Kind, [string, string]> = {
-  freighter: ['Freighter', 'The browser extension of Stellar'],
+  varial: ['Varial', 'The browser extension that was called Freighter'],
   albedo: ['Albedo', 'Opens a small window. Nothing to install'],
   test: ['A test wallet', 'Made in this browser, with free test dollars'],
 };
@@ -61,7 +61,7 @@ export function Wallets({ onClose }: { onClose: () => void }) {
         </button>
       )}
       <ul className="wallets">
-        {(['freighter', 'albedo', 'test'] as Kind[])
+        {(['varial', 'albedo', 'test'] as Kind[])
           .filter((k) => !(live && k === 'test'))
           .map((k) => (
             <li key={k}>
