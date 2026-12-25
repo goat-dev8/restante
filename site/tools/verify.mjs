@@ -112,7 +112,7 @@ for (const tx of links) {
 
 part('5. The websites that were claimed');
 const typed = process.argv.slice(2).map(siteOf);
-for (const name of ['goat-dev8.github.io', 'mr-ben-dev.github.io', ...typed]) {
+for (const name of ['goat-dev8.github.io', 'mr-ben-dev.github.io', 'paper-fonts.github.io', ...typed]) {
   const r = await sure(() => me.ask(at.counter, 'record', v.text(name)));
   const day = r?.proved ? new Date(Number(r.proved) * 1000).toISOString().slice(0, 16).replace('T', ' ') : '';
   line(

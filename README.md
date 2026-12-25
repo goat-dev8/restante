@@ -20,8 +20,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/readme/hero-live.gif" alt="Somebody writes github.com/goat-dev8 on an envelope, posts five test dollars, and the postmark lands on the stamp." width="92%"><br>
-  <sub>The live page, one take. The network answered in 2.4 seconds. <a href="https://stellar.expert/explorer/testnet/tx/098c8850ec2d7cc76d679d0e73a7f6dc4f784673456a97ea517a0091416e4dba">This is that transaction.</a></sub>
+  <img src="docs/readme/hero-live.gif" alt="Somebody writes github.com/paper-fonts on an envelope, posts five test dollars, and the postmark lands on the stamp." width="92%"><br>
+  <sub>The live page, sped up a little. <a href="https://stellar.expert/explorer/testnet/tx/58e8a815ac4c944c4df9927446ec44949ca129d864f05aa0a324a5d1040ddb4e">This is that transaction</a>, and <a href="#it-has-happened">this is how it went on</a>.</sub>
 </p>
 
 > [!IMPORTANT]
@@ -142,6 +142,10 @@ The website can also log in at a cash desk in its own name and pay out to a bank
 | 20:03 | We post $5 to `mr-ben-dev.github.io`. There is no page at that address yet | [`d2a8ef0f`](https://stellar.expert/explorer/testnet/tx/d2a8ef0f8c86143fa75db26f66f226452fe2e69ddabc24198454e6d14726c21e) |
 | 20:05:16 | [Mr-Ben-dev](https://github.com/Mr-Ben-dev) has made the page and commits the file | [on GitHub](https://github.com/Mr-Ben-dev/Mr-Ben-dev.github.io/commits) |
 | 20:06:14 | The contract accepts the certificate. The $5 are collected | [`4ed38c2b`](https://stellar.expert/explorer/testnet/tx/4ed38c2be2854c5f3c35e22cae17fe3074f741f1bca38d566b4375289b0abb34) |
+| 21:05 | We post $5 to [paper-fonts.github.io](https://paper-fonts.github.io), a new demo page of ours | [`58e8a815`](https://stellar.expert/explorer/testnet/tx/58e8a815ac4c944c4df9927446ec44949ca129d864f05aa0a324a5d1040ddb4e) |
+| 21:07:47 | Its owner commits the file | [on GitHub](https://github.com/paper-fonts/paper-fonts.github.io/commits) |
+| 21:08:49 | The contract accepts the certificate, and the $5 are the page's | [`14b12826`](https://stellar.expert/explorer/testnet/tx/14b1282676435b0b80e6644e9d578044c6d4a7aff2b17badb05bedf58522e327) |
+| 21:09:14 | One website pays another by name: paper-fonts.github.io sends $2 to mr-ben-dev.github.io | [`5d731851`](https://stellar.expert/explorer/testnet/tx/5d731851e170320b38fbf51b411f132dd77f79a7aa5c2e2a7f59903a3f895ff9) |
 
 ## What stops a thief
 
