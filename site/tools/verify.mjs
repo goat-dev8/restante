@@ -116,8 +116,12 @@ for (const name of ['goat-dev8.github.io', 'mr-ben-dev.github.io', ...typed]) {
   const r = await sure(() => me.ask(at.counter, 'record', v.text(name)));
   const day = r?.proved ? new Date(Number(r.proved) * 1000).toISOString().slice(0, 16).replace('T', ' ') : '';
   line(
-    !!day || typed.includes(name),
-    day ? `${name} was proved on ${day} UTC and is kept by ${r.keeper}` : `${name}: nobody has claimed it`,
+    !!r || typed.includes(name),
+    day
+      ? `${name} was proved on ${day} UTC and is kept by ${r.keeper}`
+      : r
+        ? `${name} was proved before, and its owner ${r.keeper} has given it back`
+        : `${name}: nobody has claimed it`,
   );
 }
 

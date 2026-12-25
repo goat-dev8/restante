@@ -64,6 +64,9 @@
   cursor: pointer;
 }
 @media (min-width: 900px) {
+  .ledger tbody td:nth-child(3) a {
+    white-space: nowrap;
+  }
   .ledger tbody td:first-child {
     overflow-wrap: break-word;
   }
