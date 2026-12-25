@@ -699,6 +699,11 @@ fn sending_five_dollars_never_pays_for_months_of_storage() {
     let before = code();
     t.post(SHOP, 5);
     assert!(code() > before && code() <= before + common::STEP, "{before} {}", code());
+    // Forty of them do not pay for more than a month together.
+    for _ in 0..40 {
+        t.post(SHOP, 1);
+    }
+    assert!((common::MONTH - common::STEP..=common::MONTH).contains(&code()), "{}", code());
     // What belongs to one website is small, so it is paid for months ahead.
     let shop = t.desk.address(&t.s(SHOP));
     assert!(t.env.deployer().get_contract_instance_ttl(&shop) >= common::KEEP);

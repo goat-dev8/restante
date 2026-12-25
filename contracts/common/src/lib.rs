@@ -11,16 +11,17 @@ pub const DAY: u32 = 17_280;
 ///
 /// Storage on Stellar is rented by the byte. What a website has here is small, and four months of it cost less than a
 /// tenth of an XLM. The code of the contracts is large and shared by everybody. If one unlucky visitor had to pay for
-/// months of it, sending five dollars could cost twenty, so a call adds at most a day. `site/tools/keep.mjs` pays the
-/// rest.
+/// months of it, sending five dollars could cost twenty. So as long as the code has a month left nobody pays for it, and
+/// below that a call adds at most a day. `site/tools/keep.mjs` pays for more, so that it does not come to that.
 pub const KEEP: u32 = 120 * DAY;
+pub const MONTH: u32 = 30 * DAY;
 pub const STEP: u32 = DAY;
 
-/// Keeps the storage of the contract that runs for months, and adds a little time to its code.
+/// Keeps the storage of the contract that runs for months, and adds a little time to its code when that runs low.
 pub fn stay(env: &Env) {
     let (me, rent) = (env.current_contract_address(), env.deployer());
     rent.extend_ttl_for_contract_instance_with_limits(me.clone(), KEEP, DAY, KEEP);
-    rent.extend_ttl_for_code_with_limits(me, KEEP, STEP / 4, STEP);
+    rent.extend_ttl_for_code_with_limits(me, MONTH, STEP / 4, STEP);
 }
 
 /// A certificate for one web address, after the clerk has checked it.

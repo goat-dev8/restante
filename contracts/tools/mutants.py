@@ -56,7 +56,7 @@ MUTANTS = [
     ("any name goes", C, "if !is_web_address(b) {", "if false {", 0),
     ("large signatures are not turned", C, "if borrow == 0 && t[..] < g[32..] {", "if false {", 0),
     ("a wait without end", C, "if wait > LONGEST_WAIT {", "if false {", 0),
-    ("months of rent on one letter", "common/src/lib.rs", "rent.extend_ttl_for_code_with_limits(me, KEEP, STEP / 4, STEP);", "rent.extend_ttl_for_code(me, KEEP, KEEP);", 0),
+    ("months of rent on one letter", "common/src/lib.rs", "rent.extend_ttl_for_code_with_limits(me, MONTH, STEP / 4, STEP);", "rent.extend_ttl_for_code(me, KEEP, KEEP);", 0),
     ("a website is paid for a week only", "common/src/lib.rs", "rent.extend_ttl_for_contract_instance_with_limits(me.clone(), KEEP, DAY, KEEP);", "", 0),
     ("every refusal looks the same", C, "Err(Ok(Refusal::UnknownAuthority)) => return Err(Error::NewAuthority),", "", 0),
     ("anybody gives the account away", B, "env.storage().instance().get::<_, Address>(&Key::Counter).unwrap().require_auth();", "", 0),
