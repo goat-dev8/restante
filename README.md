@@ -40,7 +40,7 @@
 
 ## Why
 
-You use the work of people you have never met. You know their website or their GitHub page. You do not know their name, their bank or their country, and they have no wallet. So you cannot pay them, and nobody ever does.
+You use the work of people you have never met. You know their website or their GitHub page. You do not know their name, their bank or their country, and they have no wallet. So you cannot pay them, and most of them never hear from you.
 
 For a hundred years the post had an answer to this. You wrote a name and two words, _poste restante_, and the office held the letter until somebody came with their papers. Restante is that counter for money. The name is a web address. The papers are the certificate behind the padlock in your browser, which Let's Encrypt gives only to whoever controls the site. The counter is a contract that reads the certificate by itself.
 
@@ -55,6 +55,7 @@ sequenceDiagram
     participant O as Owner's browser
     participant L as Let's Encrypt
     participant C as Contracts on Stellar
+    rect rgb(233, 236, 232)
     S->>A: post $5, and a note. The sender can recall it
     O->>L: a certificate for my site, please
     L->>O: prove it: put this file on the site
@@ -63,6 +64,7 @@ sequenceDiagram
     Note over C: checks the chain to a root of Let's Encrypt by itself
     C->>A: give: this is your keeper now
     O->>A: send, sign, log in, in the name of the website
+    end
 ```
 
 <p align="center"><sub>The address of a website's account follows from its name. So it can be paid before anybody has claimed it, and before its contract even exists.</sub></p>
@@ -264,32 +266,35 @@ const keeper = (await counter.resolve({ name: 'example.com' })).result; // who r
 ```mermaid
 %%{init: {'theme':'base','themeVariables':{'background':'#e9ece8','primaryColor':'#fbfcfa','primaryTextColor':'#241026','primaryBorderColor':'#4a1d50','lineColor':'#a92708','clusterBkg':'#e9ece8','clusterBorder':'#8b7a8d','titleColor':'#241026','edgeLabelBackground':'#e9ece8'}}}%%
 flowchart LR
-    subgraph People
-        S[Sender]
-        O[Owner]
-        P[Program with a card]
+    subgraph people["People"]
+        S["Sender"]
+        O["Owner"]
+        P["Program with a card"]
     end
-    subgraph Page["Page, no server"]
-        W[site]
+    subgraph web["The page, no server"]
+        W["site"]
     end
-    subgraph Stellar
-        C[counter]
-        K[clerk] --> WC[webcert]
-        B[pobox, one for each website]
-        I[invoice]
-        R[porter]
-        D[card]
+    LE["Let's Encrypt"]
+    subgraph chain["Contracts on Stellar"]
+        C["counter"]
+        K["clerk and webcert"]
+        B["pobox, one for each website"]
+        I["invoice"]
+        R["porter"]
+        D["card"]
     end
-    LE[(Let's Encrypt)]
     S --> W
     O --> W
-    W -- post, claim --> C
-    C -- reads the certificate --> K
-    C -- gives to its keeper --> B
-    W -- twenty back at once --> R --> B
-    W --> I --> C
-    P --> D --> B
-    W -- asks for a certificate --> LE
+    W -->|"post, claim"| C
+    C -->|"reads the certificate"| K
+    C -->|"gives it to its keeper"| B
+    W -->|"twenty back at once"| R
+    R --> B
+    W --> I
+    I --> C
+    P --> D
+    D --> B
+    W -->|"asks for a certificate"| LE
 ```
 
 | Contract | What it does |
