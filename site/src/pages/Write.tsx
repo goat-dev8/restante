@@ -53,14 +53,15 @@ function useGhost(on: boolean) {
 }
 
 /** A laptop with a low window. Everything must still fit, down to the button. */
-function useLow() {
-  const [low, setLow] = useState(() => innerHeight < 760);
+function useSize() {
+  const measure = () => (innerHeight <= 700 ? 56 : innerHeight <= 840 ? 76 : 104);
+  const [size, setSize] = useState(measure);
   useEffect(() => {
-    const look = () => setLow(innerHeight < 760);
+    const look = () => setSize(measure());
     addEventListener('resize', look);
     return () => removeEventListener('resize', look);
   }, []);
-  return low;
+  return size;
 }
 
 /** An envelope that somebody began stays written while they look at another page. */
@@ -93,7 +94,7 @@ export function Write() {
   const read = readAddress(d.typed);
   const { name } = read;
   const ghost = useGhost(!d.typed);
-  const low = useLow();
+  const size = useSize();
   const locked = now.at !== 'writing' && now.at !== 'failed';
   const p = 'p' in now ? now.p : null;
 
@@ -203,7 +204,7 @@ export function Write() {
           <div className="address">
             <p className="address__to">To the person who runs</p>
             <div className="address__line">
-              <Typed label="Web address" value={d.typed} onValue={(typed) => put({ typed })} sizes={[low ? 80 : 104, 13]} ghost={ghost} inputMode="url" enterKeyHint="next" readOnly={locked} />
+              <Typed label="Web address" value={d.typed} onValue={(typed) => put({ typed })} sizes={[size, 13]} ghost={ghost} inputMode="url" enterKeyHint="next" readOnly={locked} />
             </div>
             <div className="address__line is-note">
               <span aria-hidden>For</span>
