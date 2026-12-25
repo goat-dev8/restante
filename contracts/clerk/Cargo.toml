@@ -11,6 +11,7 @@ doctest = false
 
 [dependencies]
 soroban-sdk.workspace = true
+common = { path = "../common" }
 webcert = { path = "../webcert" }
 
 [dev-dependencies]
