@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Breaks the contracts on purpose, one rule at a time, and checks that the tests notice.
+
+    python tools/mutants.py [part of a name]
+
+Each line below takes one rule away. A test suite that stays green then does not guard that rule."""
+import concurrent.futures as cf
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = pathlib.Path(__file__).resolve().parent.parent
+C, B, K, I, W, D = "counter/src/lib.rs", "pobox/src/lib.rs", "clerk/src/lib.rs", "invoice/src/lib.rs", "webcert/src/lib.rs", "webcert/src/der.rs"
+P, A = "webcert/src/p384.rs", "common/src/name.rs"
+MUTANTS = [
+    # (what is broken, file, before, after, which one of several)
+    ("post asks nobody", C, "from.require_auth();", "", 0),
+    ("post_all asks nobody", C, "from.require_auth();", "", 1),
+    ("move_to asks nobody", C, "r.keeper.require_auth();", "", 0),
+    ("release asks nobody", C, "r.keeper.require_auth();", "", 1),
+    ("claim checks no signature", C, "env.crypto().secp256r1_verify(&paper.key, &env.crypto().sha256(&text), &low(&env, &sig));", "let _ = (&text, low(&env, &sig));", 0),
+    ("message leaves out the network", C, "b.append(&env.ledger().network_id().into());", "", 0),
+    ("message leaves out the contract", C, "b.append(&env.current_contract_address().to_xdr(&env));", "", 0),
+    ("message leaves out the name", C, "b.append(&name.to_xdr(&env));", "let _ = &name;", 0),
+    ("message leaves out the keeper", C, "b.append(&keeper.to_xdr(&env));", "let _ = &keeper;", 0),
+    ("message leaves out the certificate", C, "b.append(&cert.into());", "let _ = &cert;", 0),
+    ("an old certificate counts", C, "now > paper.from.saturating_add(FRESH) || ", "", 0),
+    ("a long certificate counts", C, " || paper.until - paper.from > SHORT", "", 0),
+    ("a certificate works twice", C, "paper.from <= r.paper", "paper.from < r.paper", 0),
+    ("a used certificate is no matter", C, "paper.from <= r.paper", "false", 0),
+    ("a website keeps itself", C, " || keeper == pobox(&env, &site)", "", 0),
+    ("moved to itself", C, " || keeper == pobox(&env, &site)", "", 1),
+    ("a new owner does not wait", C, "at: now + wait", "at: now", 0),
+    ("anybody takes a site at once", C, "r.keeper == keeper || r.proved == 0", "true", 0),
+    ("a released site still waits", C, " || r.proved == 0", "", 0),
+    ("proving twice starts the wait again", C, "Some(r) if r.next.as_ref() == Some(&keeper) => Record { paper: paper.from, ..r },", "", 0),
+    ("first seen is forgotten", C, "Record { since: r.since, ..mine }", "mine", 0),
+    ("settled too early", C, "if env.ledger().timestamp() < r.at {", "if false {", 0),
+    ("settling counts as proving", C, "(r.at - wait, 0)", "(env.ledger().timestamp(), 0)", 0),
+    ("moved while contested", C, "if r.next.is_some() {", "if false {", 0),
+    ("released twice", C, ".filter(|r| r.proved != 0)", "", 1),
+    ("moved after release", C, ".filter(|r| r.proved != 0)", "", 0),
+    ("a proof lasts for ever", C, "&& now <= self.proved.saturating_add(GOOD)", "", 0),
+    ("contested and still resolved", C, "self.next.is_none() && ", "", 0),
+    ("the account is given while contested", C, "if r.next.is_none() && r.proved != 0 {", "if r.proved != 0 {", 0),
+    ("the account is given after release", C, "if r.next.is_none() && r.proved != 0 {", "if r.next.is_none() {", 0),
+    ("nothing is posted", C, "if amount <= 0 {", "if amount < 0 {", 0),
+    ("less than nothing is posted", C, "if amount <= 0 {", "if false {", 0),
+    ("long notes", C, "if note.len() > NOTE {", "if false {", 0),
+    ("a promise for ever", C, "if firm > env.ledger().timestamp().saturating_add(FIRM) {", "if false {", 0),
+    ("a token that keeps a part", C, "if money.balance(&to) != before + amount {", "if false {", 0),
+    ("any name goes", C, "if !is_web_address(b) {", "if false {", 0),
+    ("large signatures are not turned", C, "if borrow == 0 && t[..] < g[32..] {", "if false {", 0),
+    ("a wait without end", C, "if wait > LONGEST_WAIT {", "if false {", 0),
+    ("months of rent on one letter", "common/src/lib.rs", "extend_ttl_with_limits(KEEP, STEP / 4, STEP)", "extend_ttl(KEEP / 4, KEEP)", 0),
+    ("every refusal looks the same", C, "Err(Ok(Refusal::UnknownAuthority)) => return Err(Error::NewAuthority),", "", 0),
+    ("anybody gives the account away", B, "env.storage().instance().get::<_, Address>(&Key::Counter).unwrap().require_auth();", "", 0),
+    ("anybody recalls a letter", B, "l.from.require_auth();", "", 0),
+    ("a letter is recalled after the claim", B, "if letter < number(&env, Key::Done) {", "if false {", 0),
+    ("a firm letter is recalled", B, "if env.ledger().timestamp() < l.firm {", "if false {", 0),
+    ("a letter is recalled twice", B, "env.storage().persistent().remove(&slot);", "", 0),
+    ("letters are noted under a keeper", B, "if keeper(&env).is_ok() {", "if false {", 0),
+    ("giving forgets to end the letters", B, "store.set(&Key::Done, &number(&env, Key::Letters));", "", 0),
+    ("a lock that does not lock", B, "env.storage().instance().remove(&Key::Keeper);", "", 0),
+    ("anybody sends", B, "keeper(&env)?.require_auth();", "keeper(&env)?;", 0),
+    ("any delegate is fine", B, "if env.custom_account().get_delegated_signers() != vec![&env, to.clone()] {", "if false {", 0),
+    ("the keeper is not asked", B, "env.custom_account().delegate_auth(&to);", "", 0),
+    ("an old proof still opens", B, "if env.ledger().timestamp() > k.until {", "if false {", 0),
+    ("an authority of any kind", K, "Some(0) => return Err(Refusal::NotAnAuthority),", "Some(0) => Some(0),", 0),
+    ("limits do not add up", K, "(Some(a), Some(b)) => Some(a.min(b)),", "(Some(_), Some(b)) => Some(b),", 0),
+    ("an authority outlives its parent", K, "c.until.min(parent.until)", "c.until", 0),
+    ("a renewal is ignored", K, "until: a.until.max(until)", "until: a.until", 0),
+    ("a renewal can shorten", K, "until: a.until.max(until)", "until", 0),
+    ("not yet valid", K, "now < c.from || ", "", 0),
+    ("not valid any more", K, "now > c.until || ", "", 0),
+    ("the authority has ended", K, " || now > a.until", "", 0),
+    ("no signature is checked", K, "if !c.signed_by(&table, &w.to_array()) {", "if false {", 0),
+    ("the clerk takes any name", K, ".filter(|n| is_web_address(n))", "", 0),
+    ("a root that is no point", K, ".unwrap_or_else(|| panic_with_error!(env, Refusal::Unreadable))", ".unwrap_or_else(|| p384::on_curve(&p384::from_be(&webcert::p384::GX), &p384::from_be(&webcert::p384::GX)).unwrap())", 0),
+    ("anybody registers an invoice", I, "owner(&env, &site)?.require_auth();", "owner(&env, &site)?;", 0),
+    ("anybody withdraws an invoice", I, "owner(&env, &site)?.require_auth();", "owner(&env, &site)?;", 1),
+    ("pay asks nobody", I, "from.require_auth();", "", 0),
+    ("paid twice", I, "State::Paid(..) => Err(Error::Paid),", "State::Paid(..) => Ok(it),", 0),
+    ("withdrawn and paid", I, "State::Withdrawn(_) => Err(Error::Withdrawn),", "State::Withdrawn(_) => Ok(it),", 0),
+    ("registered twice", I, "if store.has(&key) {", "if false {", 0),
+    ("a list without end", I, "if sites.len() >= SAME {", "if false {", 0),
+    ("invoices over nothing", I, "if amount <= 0 {", "if false {", 0),
+    ("a certificate of two algorithms", W, "if t.tag(0x30)? != ECDSA_SHA384 {", "if t.tag(0x30)?.is_empty() {", 0),
+    ("an authority passes as a website", W, "if self.authority || !self.may_sign", "if !self.may_sign", 0),
+    ("a key that may not sign", W, " || !self.may_sign || self.server", " || self.server", 0),
+    ("a certificate for clients", W, " || self.server != Some(true)", "", 0),
+    ("any kind of name", W, "tag == 0x82 && n == name", "n == name", 0),
+    ("part of a name", W, "n == name", "n.ends_with(name)", 0),
+    ("an unknown rule is skipped", W, "_ if critical => return None,", "", 0),
+    ("a rule said twice", W, "seen & bit != 0 || ", "", 0),
+    ("an authority without the right", W, "if !self.authority || !self.may_sign_certs", "if !self.authority", 0),
+    ("a website as an authority", W, "if !self.authority || !self.may_sign_certs", "if !self.may_sign_certs", 0),
+    ("an authority for e-mail", W, " || self.server == Some(false)", "", 0),
+    ("yes in any spelling", D, "(self.tag(1)? == [0xff]).then_some(true)", "Some(self.tag(1)? != [0])", 0),
+    ("negative numbers", D, "if v.first()? & 0x80 != 0 {", "if false {", 0),
+    ("zeros in front", D, "if v.first()? & 0x80 == 0 {", "if false {", 0),
+    ("31 February", D, "2 => 28 + leap as u64,", "2 => 31,", 0),
+    ("no leap years", D, "2 => 28 + leap as u64,", "2 => 28,", 0),
+    ("long lengths", D, ".filter(|n| *n > 127)?", "?", 0),
+    ("r above the order", P, "!less(r, &N) || ", "", 0),
+    ("s above the order", P, "!less(s, &N) || ", "", 0),
+    ("r is zero", P, "is_zero(r) || ", "", 0),
+    ("any hint", P, " || mul_n(s, w) != ONE", "", 0),
+    ("r plus n is forgotten", P, "!carry && less(&rn, &P) && mul(&rn, &zz) == p.x", "{ let _ = (carry, rn, less(&rn, &P)); false }", 0),
+    ("numbers as names", A, " && !last.iter().all(|c| c.is_ascii_digit())", "", 0),
+    ("one part is enough", A, "labels > 1", "labels > 0", 0),
+    ("a hyphen at the edge", A, "|c| *c != b'-'", "|_| true", 0),
+    ("long parts", A, "l.len() > 63 || ", "", 0),
+]
+SKIP = shutil.ignore_patterns("target", "test_snapshots")
+
+
+def nth(text, part, n):
+    at = -1
+    for _ in range(n + 1):
+        at = text.index(part, at + 1)
+    return at
+
+
+def run(worker, jobs):
+    """One copy of the contracts, and one mutant after the other in it."""
+    out = []
+    for name, file, before, after, n in jobs:
+        path = worker / file
+        good = path.read_text(encoding="utf8")
+        try:
+            at = nth(good, before, n)
+        except ValueError:
+            out.append((name, "NOT FOUND"))
+            continue
+        path.write_text(good[:at] + after + good[at + len(before) :], encoding="utf8", newline="\n")
+        r = subprocess.run(["cargo", "test", "--quiet"], cwd=worker, capture_output=True, text=True, errors="replace")
+        text = r.stdout + r.stderr
+        said = "missed" if r.returncode == 0 else "does not compile" if "could not compile" in text else "caught"
+        path.write_text(good, encoding="utf8", newline="\n")
+        out.append((name, said))
+        print(f"{said:17} {name}", flush=True)
+    return out
+
+
+if __name__ == "__main__":
+    want = [m for m in MUTANTS if all(a in m[0] for a in sys.argv[1:])]
+    workers = min(4, len(want))
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as room, cf.ThreadPoolExecutor(workers) as pool:
+        homes = []
+        for i in range(workers):
+            home = pathlib.Path(room) / str(i)
+            shutil.copytree(HERE, home, ignore=SKIP)
+            homes.append(home)
+        done = [x for part in pool.map(lambda i: run(homes[i], want[i::workers]), range(workers)) for x in part]
+    bad = [(n, s) for n, s in done if s != "caught"]
+    print(f"\n{len(done) - len(bad)} of {len(done)} caught")
+    for n, s in bad:
+        print(f"  {s}: {n}")
+    sys.exit(bool(bad))

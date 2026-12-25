@@ -38,6 +38,8 @@ struct Desk {
     bills: InvoicesClient<'static>,
     money: TokenClient<'static>,
     shop: Address,
+    /// The account of shop.example.
+    account: Address,
     payer: Address,
     file: BytesN<32>,
 }
@@ -49,15 +51,17 @@ fn desk() -> Desk {
     let counter = CounterClient::new(&env, &env.register(Counter, ()));
     let bills = InvoicesClient::new(&env, &env.register(Invoices, (counter.address.clone(),)));
     let asset = env.register_stellar_asset_contract_v2(Address::generate(&env)).address();
-    let (shop, payer) = (Address::generate(&env), Address::generate(&env));
+    let (shop, account, payer) = (Address::generate(&env), Address::generate(&env), Address::generate(&env));
     StellarAssetClient::new(&env, &asset).mint(&payer, &1_000);
     counter.set(&String::from_str(&env, "shop.example"), &Some(shop.clone()));
+    counter.set_box(&String::from_str(&env, "shop.example"), &account);
     Desk {
         money: TokenClient::new(&env, &asset),
         file: BytesN::from_array(&env, &[7; 32]),
         counter,
         bills,
         shop,
+        account,
         payer,
         env,
     }
@@ -90,7 +94,7 @@ fn a_real_invoice_is_known_and_its_money_goes_to_the_website() {
     assert_eq!((seen.site, seen.amount, seen.due, seen.state), (d.s("shop.example"), 240, 9_000, State::Open));
     d.env.ledger().set_timestamp(2_000);
     d.pay("shop.example").unwrap();
-    assert_eq!((d.money.balance(&d.shop), d.money.balance(&d.payer)), (240, 760));
+    assert_eq!((d.money.balance(&d.account), d.money.balance(&d.payer)), (240, 760));
     assert_eq!(d.bills.look(&d.file).get(0).unwrap().state, State::Paid(d.payer.clone(), 2_000));
 }
 
@@ -109,7 +113,7 @@ fn it_is_paid_once() {
     d.issue("shop.example", 240).unwrap();
     d.pay("shop.example").unwrap();
     assert_eq!(d.pay("shop.example"), Err(Error::Paid));
-    assert_eq!(d.money.balance(&d.shop), 240);
+    assert_eq!(d.money.balance(&d.account), 240);
 }
 
 #[test]
@@ -152,7 +156,7 @@ fn being_first_does_not_block_the_real_sender() {
     let seen = d.bills.look(&d.file);
     assert_eq!((seen.len(), seen.get(1).unwrap().site), (2, d.s("shop.example")));
     d.pay("shop.example").unwrap();
-    assert_eq!(d.money.balance(&d.shop), 240);
+    assert_eq!(d.money.balance(&d.account), 240);
 }
 
 #[test]
@@ -166,22 +170,51 @@ fn a_ninth_website_cannot_make_the_list_longer() {
 }
 
 #[test]
-fn money_follows_the_website_when_it_changes_hands() {
+fn it_is_paid_to_the_website_whoever_runs_it_then() {
     let d = desk();
-    let (buyer, own) = (Address::generate(&d.env), Address::generate(&d.env));
     d.issue("shop.example", 240).unwrap();
-    d.counter.set(&d.s("shop.example"), &Some(buyer.clone()));
+    for owner in [Some(Address::generate(&d.env)), None] {
+        d.counter.set(&d.s("shop.example"), &owner);
+    }
     d.pay("shop.example").unwrap();
-    assert_eq!((d.money.balance(&buyer), d.money.balance(&d.shop)), (240, 0));
-    // While the owner is in doubt it goes to the account of the website itself, which nobody can use until then.
-    d.counter.set(&d.s("shop.example"), &None);
-    d.counter.set_box(&d.s("shop.example"), &own);
+    assert_eq!(d.money.balance(&d.account), 240);
+}
+
+#[test]
+fn nobody_pays_for_somebody_else() {
+    let d = desk();
+    d.issue("shop.example", 240).unwrap();
+    d.env.set_auths(&[]);
+    assert!(d.bills.try_pay(&d.payer, &d.s("shop.example"), &d.file).is_err());
+    assert!(d.bills.try_withdraw(&d.s("shop.example"), &d.file).is_err());
+    assert_eq!(d.bills.look(&d.file).get(0).unwrap().state, State::Open);
+}
+
+#[test]
+fn it_tells_what_happens_to_an_invoice() {
+    use soroban_sdk::{testutils::Events, Event};
+    let d = desk();
+    let heard = || d.env.events().all().filter_by_contract(&d.bills.address).events().to_vec();
+    let (file, site, token) = (d.file.clone(), d.s("shop.example"), d.money.address.clone());
+    d.issue("shop.example", 240).unwrap();
+    let one = crate::Issued {
+        file: file.clone(),
+        site: site.clone(),
+        token: token.clone(),
+        amount: 240,
+        due: 9_000,
+        note: d.s("Invoice 1042"),
+    };
+    assert_eq!(heard(), std::vec![one.to_xdr(&d.env, &d.bills.address)]);
+    d.pay("shop.example").unwrap();
+    let two =
+        crate::Settled { file, site: site.clone(), by: d.payer.clone(), to: d.account.clone(), token, amount: 240 };
+    assert_eq!(heard(), std::vec![two.to_xdr(&d.env, &d.bills.address)]);
     let next = BytesN::from_array(&d.env, &[8; 32]);
-    d.counter.set(&d.s("shop.example"), &Some(buyer));
-    d.bills.issue(&d.s("shop.example"), &next, &d.money.address, &60, &0, &d.s(""));
-    d.counter.set(&d.s("shop.example"), &None);
-    d.bills.pay(&d.payer, &d.s("shop.example"), &next);
-    assert_eq!(d.money.balance(&own), 60);
+    d.bills.issue(&site, &next, &d.money.address, &60, &0, &d.s(""));
+    d.bills.withdraw(&site, &next);
+    let three = crate::Cancelled { file: next, site };
+    assert_eq!(heard(), std::vec![three.to_xdr(&d.env, &d.bills.address)]);
 }
 
 #[test]

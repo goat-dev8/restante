@@ -2,21 +2,21 @@
 //!
 //! The owner of a website registers the SHA-256 of an invoice under its web address, together with the amount. Whoever
 //! gets the file can then ask: did this website send exactly this file? One changed digit gives another hash, and that
-//! one was never registered. Paying goes to the website, never to an account number that stands in the file.
+//! one was never registered. Paying goes to the account of the website, never to an account number that stands in the file.
 //!
 //! The file itself stays with the two sides. Only its hash is public, and a hash says nothing about what is inside.
 //!
 //! This contract trusts the `counter` contract for one thing: who runs a website. Nobody has special powers here.
 #![no_std]
+use common::{stay, CounterClient, DAY, KEEP};
 use soroban_sdk::{
-    contract, contractclient, contracterror, contractevent, contractimpl, contracttype, token::TokenClient, Address,
-    BytesN, Env, String, Vec,
+    contract, contracterror, contractevent, contractimpl, contracttype, token::TokenClient, Address, BytesN, Env,
+    String, Vec,
 };
 
 #[cfg(test)]
 mod test;
 
-const DAY: u32 = 17_280; // ledgers
 const NOTE: u32 = 80;
 
 /// How many websites may register the same file. A file belongs to one, but nobody can block it by being first.
@@ -68,12 +68,6 @@ pub struct Invoice {
     pub state: State,
 }
 
-#[contractclient(name = "CounterClient")]
-pub trait Counter {
-    fn resolve(env: Env, name: String) -> Option<Address>;
-    fn address(env: Env, name: String) -> Address;
-}
-
 #[contracttype]
 enum Key {
     Counter,
@@ -100,8 +94,9 @@ pub struct Issued {
 pub struct Settled {
     #[topic]
     pub file: BytesN<32>,
-    pub site: String,
+    #[topic]
     pub by: Address,
+    pub site: String,
     pub to: Address,
     pub token: Address,
     pub amount: i128,
@@ -163,17 +158,17 @@ impl Invoices {
         };
         put(&env, &key, &new);
         store.set(&list, &sites);
-        store.extend_ttl(&list, 30 * DAY, 120 * DAY);
+        store.extend_ttl_with_limits(&list, KEEP, DAY, KEEP);
         Issued { file, site, token, amount, due, note }.publish(&env);
         Ok(())
     }
 
-    /// Pays an invoice. The money goes to the owner of the website, or to its own account while nobody can say who that is.
+    /// Pays an invoice. The money goes to the account of the website.
     pub fn pay(env: Env, from: Address, site: String, file: BytesN<32>) -> Result<(), Error> {
         from.require_auth();
         let key = Key::Invoice(file.clone(), site.clone());
         let mut it = open(&env, &key)?;
-        let to = owner(&env, &site).unwrap_or_else(|_| counter(&env).address(&site));
+        let to = counter(&env).address(&site);
         it.state = State::Paid(from.clone(), env.ledger().timestamp());
         // Written down first, so that nothing the token does can pay it twice.
         put(&env, &key, &it);
@@ -226,6 +221,6 @@ fn open(env: &Env, key: &Key) -> Result<Invoice, Error> {
 
 fn put(env: &Env, key: &Key, it: &Invoice) {
     env.storage().persistent().set(key, it);
-    env.storage().persistent().extend_ttl(key, 30 * DAY, 120 * DAY);
-    env.storage().instance().extend_ttl(30 * DAY, 120 * DAY);
+    env.storage().persistent().extend_ttl_with_limits(key, KEEP, DAY, KEEP);
+    stay(env);
 }
