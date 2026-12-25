@@ -1,7 +1,7 @@
 import { Account, Address, hash, humanizeEvents, type Memo, nativeToScVal, Operation, rpc, scValToNative, StrKey, type Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 
 import type { Signer } from './signer';
-import { world } from './world';
+import { live, world } from './world';
 
 export const server = new rpc.Server(world.rpc);
 const NOBODY = StrKey.encodeEd25519PublicKey(new Uint8Array(32) as never);
@@ -52,7 +52,7 @@ const REASONS: Record<Desk, Record<number, string>> = {
     3: 'There is no such letter here, or it was taken back before.',
     4: 'The owner has shown their papers, so this money is theirs now.',
     5: 'You promised to leave this letter for longer.',
-    6: 'This letter was posted before.',
+    20: 'This letter was posted before.',
     7: 'The account of a website gives nobody an allowance, because that would outlive its owner.',
     8: 'Your papers have run out, and this money is in letters that their senders can still take back.',
   },
@@ -169,7 +169,12 @@ export async function actAndTell<T>(who: Signer, told: ((tx: string) => void) | 
   return submit<T>(who, t as Transaction, told);
 }
 
+/** More than this for one call is not the price of the call, but months of rent that somebody else should have paid. */
+const DEAR = 5;
+
 export async function submit<T>(who: Signer, t: Transaction, told?: (tx: string) => void): Promise<{ tx: string; value: T }> {
+  const fee = Number(t.fee) / 1e7;
+  if (live && fee > DEAR) throw new No(`The network asks ${fee.toFixed(1)} XLM for this, because the contracts have been asleep. Nothing has moved. Somebody has to wake them first: see docs/MAINNET.md.`);
   const signed = await who.sign(t);
   const tx = hexOf(signed.hash());
   told?.(tx);

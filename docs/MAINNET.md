@@ -22,7 +22,7 @@ That includes storage for the first 120 days. Creating the contracts and teachin
 | Keep all of that code in storage | about 345 |
 | Keep the account and the record of one website | about 0.5 |
 
-The code is the dear part, and it costs the same for ten websites as for a million. `npm run keep -- mainnet` shows what is due and pays it with `--spend`. If nobody runs it, the contracts do not stop: once the code has less than a month left, each call pays for up to a day of it.
+The code is the dear part, and it costs the same for ten websites as for a million. `npm run keep -- mainnet` shows what is due and pays it with `--spend`. Once the code has less than two months left, each call pays for up to a day of it. If hardly anybody calls and nobody runs `keep`, the network puts the code away. Nothing is lost then, but the next caller has to pay for four months at once. The page refuses to do that to a visitor and says why.
 
 | Each time (measured on the test network) | XLM |
 |---|---|

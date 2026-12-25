@@ -8,84 +8,91 @@ For a hundred years you could write to somebody without knowing where they lived
 
 ## See it work
 
-Open the live page, or run it yourself with Node 22 or newer. No keys, no accounts, no settings.
+No keys, no accounts, no settings. Node 22 or newer.
 
 ```bash
-cd site
-npm ci
-npm run dev        # http://localhost:4300
+cd site && npm ci && npm run dev        # http://localhost:4300
 ```
 
-1. **Write** a web address on the envelope, choose a stamp, press **Post it**. The page makes a test wallet for you. The first time takes about 20 seconds, then about 7.
-2. **Return to sender** brings the money back, for as long as nobody has called for it.
-3. Scroll down to **Try to cheat the clerk**. Three buttons take a real public certificate to the live contract, and it refuses each one for its own reason.
+**In one minute, both sides.** Open the [practice office](https://restante-post.vercel.app/practice), post $5 to any name, press **Now be the owner**. There, the page plays the certificate authority, so anybody can be the owner of anything. The contracts are the same as the real ones.
 
-## Be the owner
+**The real thing.**
 
-You need a website. A free GitHub page is enough: `your-name.github.io`.
+1. **Write** a web address, choose a stamp, press **Post it**. The page makes a test wallet for you. The first time takes about 20 seconds, then about 7. **Return to sender** brings the money back.
+2. Scroll down to **Try to cheat the clerk**. Three buttons take a real public certificate to the live contract, and it refuses each for its own reason.
+3. Be the owner of a real website. A free GitHub page is enough: open **Collect**, write `your-name.github.io`, press **Get my papers**, commit the file that opens, press **It is there**. The certificate comes from Let's Encrypt and goes from your browser to the contract. Nothing of ours is in between.
 
-1. Post $5 to it, then open **Collect** and write its address.
-2. Press **Get my papers**. Your browser asks Let's Encrypt for a certificate directly.
-3. Press **Add the file on GitHub**. It opens filled in. Commit it, wait a minute, press **It is there**.
+REAL_CLAIM
 
-The contract reads the certificate, and the money is yours. After that, new money for the address goes straight to you.
+## What it is good for
+
+- **An invoice with a new account number.** Changing one digit in an emailed invoice is an old and expensive trick. [Drop the file](https://restante-post.vercel.app/invoice): either the website in it registered exactly this file, or nobody ever sent it. The money goes to the account of the website.
+- **Many at once.** A table of suppliers, or the `package.json` of a project, to thank the websites behind its packages. One signature.
+- **A card for a program.** It pays the websites you name, up to a limit a day, and nobody else. The rule is an address that a person can read, and the account itself says no.
+- **An account for every website.** After the claim, a website can be paid, pay, sign for contracts, and log in at a cash desk to pay out to a bank, all in its own name. When the site is sold, the account goes with it.
 
 ## How it works
 
 ```mermaid
 sequenceDiagram
     participant S as Sender
-    participant C as Counter contract
+    participant A as Account of example.com
     participant O as Owner's browser
     participant L as Let's Encrypt
-    S->>C: post $5 to example.com
-    Note over C: held, and the sender can recall it
+    participant C as Contracts
+    S->>A: $5, and a note. The sender can recall it
     O->>L: a certificate for example.com, please
     L->>O: prove it (a file, or a name record)
     L->>O: certificate, made just now
-    O->>C: claim (certificate, signature by its key)
-    Note over C: the Clerk checks the chain by itself
-    C->>O: hand over $5
+    O->>C: certificate, signed by its own key
+    Note over C: checks the chain by itself
+    C->>A: this is your keeper now
+    O->>A: pay, sign, collect
 ```
 
-| Part | What it does |
+| Contract | What it does |
 |---|---|
-| [`contracts/webcert`](contracts/webcert) | Reads a certificate and checks its P-384 signature. The network has no built-in check for that curve, so this one is written for it |
-| [`contracts/clerk`](contracts/clerk) | Knows the root key of Let's Encrypt from its first day and learns the authorities below it |
-| [`contracts/counter`](contracts/counter) | Holds the money, takes claims, hands it over |
-| [`contracts/pobox`](contracts/pobox) | The box of one web address. Its Stellar address follows from the name, so any wallet can pay it before the owner knows |
-| [`site`](site) | The page. It has no server: it talks to Stellar, to Let's Encrypt and to the public name service |
+| [`webcert`](contracts/webcert) | Reads a certificate and checks its P-384 signature. The network has no built-in check for that curve, so this one is written for it |
+| [`clerk`](contracts/clerk) | Knows two roots of Let's Encrypt from its first day and learns the authorities below them from anybody who shows their certificate |
+| [`counter`](contracts/counter) | Takes letters and claims, and knows who runs which website |
+| [`pobox`](contracts/pobox) | The account of one website. Its address follows from the name. It has no key: it passes every question on to its keeper |
+| [`invoice`](contracts/invoice) | Which website sent which file |
+| [`card`](contracts/card) | An account that pays only the websites on its list |
 
-A claim used 41.9 million of the 400 million instructions that the network allows in one transaction, and cost 0.11 XLM. The very first claim after new code is uploaded also pays to store that code for 120 days, about 19 XLM.
+What it uses of Stellar: contract accounts whose signature is [delegated](contracts/pobox/src/lib.rs) to another account (CAP-71, protocol 27), addresses that exist before their contract does, `secp256r1` for the certificate's key, storage that pays its own rent in small parts (protocol 26), USDC, muxed addresses for exchanges, SEP-45 and SEP-24 for payouts. The [page](site) has no server. It talks to Stellar, to Let's Encrypt and to the public name service.
 
 ## What stops a thief
 
-| They try | The contract says |
+| They try | What happens |
 |---|---|
-| The certificate of another website | `5` the name is not the one asked for |
-| A copy of the right certificate, which anybody can download | `6` it was not made in the last two hours |
-| A certificate with one letter changed | `4` the signature does not fit |
-| A fresh certificate without its key | the network refuses the signature |
-| Sending an owner's signature to another account | the account is part of what was signed |
-| Taking over a website that has an owner here | a seven-day wait, which the owner ends by showing papers again |
+| The certificate of another website | refused: the name is not the one asked for |
+| A copy of the right certificate, which anybody can download | refused: not made in the last two hours, and there is no signature by its key |
+| A certificate with one letter changed | refused: the signature does not fit |
+| An owner's signature for another account | refused: the account is part of what was signed |
+| Breaking into a website that has an owner here | seven days of waiting, 28 if the owner objects, and fresh papers of the owner end it |
+
+[docs/SECURITY.md](docs/SECURITY.md) says who is trusted with what, what cannot be repaired, and how it was tested.
 
 ## What it cannot do
 
 - It proves who runs a website. It does not prove that the website belongs to the company you have in mind.
-- A site can forbid Let's Encrypt in its name records. The page looks first, and does not let you post to such a site.
-- Money that another wallet sends straight to a box has no way back. Money posted through the page has.
-- Papers count for one year. After that, new money is held until somebody shows new ones.
-- It runs on the Stellar test network with test dollars, and nobody has audited it.
+- Nobody outside this project has audited it. It runs on the test network. [docs/MAINNET.md](docs/MAINNET.md) has the steps and the costs for the main one.
+- A plain transfer from another app cannot be recalled. A letter posted here can.
+- Papers count for 90 days. After that new letters can be recalled until fresh ones are shown.
+- 10% of the 2,000 best-known websites do not let Let's Encrypt make certificates for them, so their owners could not collect. The page looks first and does not let you post to them.
 
 ## Check it
 
 ```bash
-cd site && npm test && npm run build
-cd contracts && stellar contract build && cargo test     # stellar-cli 30 or newer
+cd site && npm test                     # addresses, tables, certificates, the list of letters
+npx playwright install chromium
+npm run test:pages                      # presses the real buttons and moves test dollars, about two minutes
+cd ../contracts && cargo test           # TESTS tests
+python tools/mutants.py                 # takes MUTANTS rules away, one at a time, and sees that a test notices each
 ```
 
-The contract tests change every byte of a real certificate, one after the other, and see that none passes. They also call everything in random order and see that no money is made or lost.
+To build the contracts, get [stellar-cli 30 or newer](https://github.com/stellar/stellar-cli/releases) and run `stellar contract build`. What comes out has the same hashes as what runs: `sha256sum target/wasm32v1-none/release/*.wasm` and [`site/src/deployments.json`](site/src/deployments.json).
 
-On the Stellar test network: [counter](https://stellar.expert/explorer/testnet/contract/CALKFYY5HFQJ5VQ2WNPCEBPA6TKKLDSZ4UQFSP4S4HMEW44WYB2YK4PD), [clerk](https://stellar.expert/explorer/testnet/contract/CCQHWYQ6MBI47KM7QQQ7AQGFIG2OB4TB7CWB5FSG5V4C3UCHPPP3NNSD).
+ADDRESSES
 
-Restante has no connection with Let's Encrypt or GitHub. Code: MIT.
+Restante has no connection with Let's Encrypt, GitHub or the Stellar Development Foundation. Code: MIT.

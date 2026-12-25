@@ -8,6 +8,8 @@ test('a changed invoice was never sent', async ({ page }) => {
 
 test('a card pays the website on it and nobody else', async ({ page }) => {
   await page.goto('/card');
+  await page.getByLabel('Website', { exact: true }).first().fill('api.example.com');
+  await page.getByRole('checkbox').first().check();
   await page.getByRole('button', { name: 'Make the card' }).click();
   await expect(page.getByRole('heading', { name: 'Try to misuse it' })).toBeVisible({ timeout: 80_000 });
   const pay = async (site: string, dollars: string, mark: string, says: string) => {
@@ -20,6 +22,7 @@ test('a card pays the website on it and nobody else', async ({ page }) => {
   await pay('api.example.com', '2', 'Paid', '$2 is in the account of api.example.com');
   await pay('evil.example.com', '1', 'Refused', 'not on the card');
   await pay('api.example.com', '4', 'Refused', 'more than is left');
+  await pay('example.org', '1', 'Refused', 'Nobody has proved this website');
 });
 
 test('many websites with one signature', async ({ page }) => {

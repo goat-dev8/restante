@@ -12,7 +12,7 @@ import { Wallets } from './Wallets';
 const DAY = 86_400;
 type Row = { site: string; limit: string; proved: boolean };
 const START: Row[] = [
-  { site: 'api.example.com', limit: '5', proved: false },
+  { site: 'goat-dev8.github.io', limit: '5', proved: true },
   { site: 'example.org', limit: '3', proved: true },
 ];
 const wordsOf = async (e: unknown) => (await import('../lib/stellar')).inWords(e);
@@ -96,8 +96,8 @@ function Make({ onMade }: { onMade: (c: Card) => void }) {
             <input inputMode="decimal" value={r.limit} onChange={(e) => put(i, { limit: e.target.value.replace(/[^\d.]/g, '') })} />
           </label>
           <label className="tick">
-            <input type="checkbox" checked={r.proved} onChange={(e) => put(i, { proved: e.target.checked })} />
-            <span>only once its owner has shown their papers</span>
+            <input type="checkbox" checked={!r.proved} onChange={(e) => put(i, { proved: !e.target.checked })} />
+            <span>also while nobody has shown its papers. That money cannot come back</span>
           </label>
           <button type="button" className="quiet" onClick={() => setRows(rows.filter((_, k) => k !== i))}>
             Remove
@@ -106,7 +106,7 @@ function Make({ onMade }: { onMade: (c: Card) => void }) {
         </fieldset>
       ))}
       <div className="row">
-        <button type="button" className="label" onClick={() => setRows([...rows, { site: '', limit: '5', proved: false }])} disabled={rows.length >= 20}>
+        <button type="button" className="label" onClick={() => setRows([...rows, { site: '', limit: '5', proved: true }])} disabled={rows.length >= 20}>
           Another website
         </button>
       </div>
@@ -131,7 +131,7 @@ type Said = { mark: 'Paid' | 'Refused'; text: string; tx?: string };
 
 function Mine({ card, state, look, onNew }: { card: Card; state: { lines: Line[]; dollars: number } | null; look: () => Promise<void>; onNew: () => void }) {
   const purse = usePurse();
-  const [to, setTo] = useState('api.example.com');
+  const [to, setTo] = useState('goat-dev8.github.io');
   const [amount, setAmount] = useState('2');
   const [busy, setBusy] = useState('');
   const [said, setSaid] = useState<Said | null>(null);
@@ -177,7 +177,7 @@ function Mine({ card, state, look, onNew }: { card: Card; state: { lines: Line[]
             <li key={l.site}>
               <b>{l.site}</b>
               <span>
-                {money(l.left)} of {money(l.limit)} left today{l.proved && ', if proved'}
+                {money(l.left)} of {money(l.limit)} left today{!l.proved && ', proved or not'}
               </span>
               <i aria-hidden style={{ '--left': l.left / l.limit } as React.CSSProperties} />
               <button type="button" className="quiet" disabled={!!busy} onClick={() => void run(l.site, async () => (await import('../lib/card')).forbid(await purse.open(), card.id, l.site))}>
@@ -203,7 +203,7 @@ function Mine({ card, state, look, onNew }: { card: Card; state: { lines: Line[]
             {busy === 'use' ? 'Asking the card' : 'Pay'}
           </button>
         </form>
-        <p>Try a website that is not on it, or more than is left.</p>
+        <p>Try a website that is not on it, more than is left, or example.org, whose owner has shown no papers.</p>
         <div className="use__said" role="status">
           {said && (
             <>

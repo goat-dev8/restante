@@ -12,8 +12,9 @@
 //! transfer cannot be recalled, because a transfer does not say who may.
 //!
 //! A proof runs out after a while. Then the last keeper cannot answer for the website any more, and new letters belong to
-//! their senders again. But what was the keeper's stays the keeper's: `send` still pays out everything except those
-//! letters, until somebody else proves the website. So no money is locked in here if proofs cannot be had any more.
+//! their senders again. But for one more quarter `send` still pays the last keeper everything except those letters. So an
+//! owner gets their money out even if proofs cannot be had any more. This account cannot tell when a plain transfer came,
+//! so one that comes in that quarter is the last keeper's too. After it, all plain transfers wait for the next proof.
 #![no_std]
 use common::{stay, KEEP};
 use soroban_sdk::{
@@ -44,13 +45,16 @@ pub enum Error {
     TooLate = 4,
     /// The sender promised to leave it until later.
     TooEarly = 5,
-    /// This sender has used this mark here before.
-    Taken = 6,
+    /// This sender has used this mark here before. The number is none of the counter's, which passes it on.
+    Taken = 20,
     /// An allowance would let somebody take money from here after the website has gone to another owner.
     NoAllowance = 7,
     /// The proof has run out, and this money belongs to letters that their senders can still recall.
     Held = 8,
 }
+
+/// How long the last keeper can take money out after the proof has run out.
+const GRACE: u64 = 90 * 86_400;
 
 /// Who answers for this account, and until when.
 #[contracttype]
@@ -226,18 +230,24 @@ impl Pobox {
     /// Pays somebody from this account. The keeper could do the same with a transfer in the name of this account, but not
     /// every wallet can sign for another account yet. `to` may be an account at an exchange, with its number.
     ///
-    /// The last keeper can use this after the proof has run out too, for what does not belong to open letters.
+    /// The last keeper can use this for 90 days after the proof has run out, for what does not belong to open letters.
     pub fn send(env: Env, token: Address, to: MuxedAddress, amount: i128) -> Result<(), Error> {
         let last: Keeper = env.storage().instance().get(&Key::Keeper).ok_or(Error::NoKeeper)?;
         last.account.require_auth();
         let (me, money) = (env.current_contract_address(), TokenClient::new(&env, &token));
-        if env.ledger().timestamp() > last.until {
-            let open = held(&env, &Key::Open(count(&env, Key::Round), token));
-            if open > 0 && money.balance(&me) - amount < open {
-                return Err(Error::Held);
-            }
+        let now = env.ledger().timestamp();
+        if now > last.until.saturating_add(GRACE) {
+            return Err(Error::NoKeeper);
+        }
+        let open = if now > last.until { held(&env, &Key::Open(count(&env, Key::Round), token)) } else { 0 };
+        if open > 0 && money.balance(&me) - amount < open {
+            return Err(Error::Held);
         }
         money.transfer(&me, &to, &amount);
+        // Asked again, because a token may take a fee on top.
+        if open > 0 && money.balance(&me) < open {
+            return Err(Error::Held);
+        }
         Ok(())
     }
 

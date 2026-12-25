@@ -126,11 +126,12 @@ export function SiteAccount({ name, until, box, dollars, letters, onChange }: { 
           <span>Another Stellar account of yours, or of the new owner</span>
           <input value={next} onChange={(e) => setNext(e.target.value.trim())} placeholder="G…" spellCheck={false} />
         </label>
+        {dollars > 0 && <p>To stop using it here, take the money out first. What stays belongs to whoever shows papers next.</p>}
         <div className="row">
           <button type="button" className="label" disabled={!!say.busy || next.length !== 56} onClick={() => void run('move', `${name} belongs to ${cut(next)} now.`, async () => (await (await import('../lib/post')).moveTo(await purse.open(), name, next)).tx)}>
             {say.busy === 'move' ? 'Handing over' : 'Hand it to them'}
           </button>
-          <button type="button" className="label" disabled={!!say.busy} onClick={() => void run('release', 'Nobody runs it here now. New money will be held.', async () => (await (await import('../lib/post')).release(await purse.open(), name)).tx)}>
+          <button type="button" className="label" disabled={!!say.busy || dollars > 0} onClick={() => void run('release', 'Nobody runs it here now. New money will be held.', async () => (await (await import('../lib/post')).release(await purse.open(), name)).tx)}>
             {say.busy === 'release' ? 'One moment' : 'Stop using it here'}
           </button>
         </div>

@@ -149,7 +149,7 @@ export default function Collect() {
   // While somebody contests a website nobody is certain to run it, and the last keeper is the one who may object.
   const accused = !!r?.next && r.keeper === purse.id;
   // The last keeper of a website whose papers have run out. What came in letters since then is not theirs.
-  const lapsed = !!r && !keeper && !r.next && r.proved !== 0n && r.keeper === purse.id;
+  const lapsed = !!r && !keeper && !r.next && r.proved !== 0n && r.keeper === purse.id && Date.now() < (Number(r.proved) + 180 * 86_400) * 1000;
   const rest = mine ? Math.round((mine.dollars - mine.letters.filter((l) => !l.theirs).reduce((n, l) => n + l.amount, 0)) * 100) / 100 : 0;
   const due = r?.next && Number(r.at) * 1000 <= Date.now();
 
@@ -204,7 +204,7 @@ export default function Collect() {
                 {lapsed && (
                   <div className="alarm">
                     <h2>Your papers have run out</h2>
-                    <p>Show fresh ones below, and everything is as before. Until then new letters can be taken back by their senders{rest > 0 ? `, and ${money(rest)} is still yours to take out.` : '.'}</p>
+                    <p>Show fresh ones below, and everything is as before. Until then new letters can be taken back by their senders{rest > 0 ? `, and ${money(rest)} is still yours to take out until ${clock((Number(r!.proved) + 180 * 86_400) * 1000)}.` : '.'}</p>
                     {rest > 0 && (
                       <button type="button" className="label" onClick={() => void takeOut(rest)} disabled={now.busy}>
                         {now.busy ? 'One moment' : `Move ${money(rest)} to my wallet`}

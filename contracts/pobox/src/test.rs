@@ -195,10 +195,39 @@ fn the_last_keeper_can_take_out_what_is_theirs_after_the_proof_has_run_out() {
     assert_eq!(send(1), Err(Error::Held));
     pobox.recall(&b);
     assert_eq!((w.money.balance(&from), w.money.balance(&w.pobox)), (40, 0));
-    // A new proof makes the letters theirs, and somebody else's claim ends it.
-    note(5);
+    // It lasts one more quarter, and somebody else's claim ends it at once.
+    w.env.ledger().set_timestamp(2_000 + crate::GRACE);
+    assert_eq!(send(0), Ok(()));
+    w.env.ledger().set_timestamp(2_001 + crate::GRACE);
+    assert_eq!(send(0), Err(Error::NoKeeper));
+    w.env.ledger().set_timestamp(2_001);
     w.counter.lock(&w.pobox);
     assert_eq!(send(0), Err(Error::NoKeeper));
+}
+
+/// A token that takes a fee of one from the payer, in addition to the amount.
+#[contract]
+struct Dear;
+#[contractimpl]
+impl Dear {
+    pub fn balance(env: Env, _id: Address) -> i128 {
+        env.storage().instance().get(&()).unwrap_or(100)
+    }
+    pub fn transfer(env: Env, from: Address, _to: soroban_sdk::MuxedAddress, amount: i128) {
+        let left = Self::balance(env.clone(), from) - amount - 1;
+        env.storage().instance().set(&(), &left);
+    }
+}
+
+#[test]
+fn a_fee_on_top_is_not_paid_from_open_letters() {
+    let w = world();
+    let (pobox, token) = (PoboxClient::new(&w.env, &w.pobox), w.env.register(Dear, ()));
+    w.counter.give(&w.pobox, &w.owner, &999);
+    w.counter.note(&w.pobox, &w.shop, &token, &50);
+    w.env.mock_all_auths();
+    assert_eq!(pobox.try_send(&token, &w.shop, &50), Err(Ok(Error::Held)));
+    assert_eq!(pobox.try_send(&token, &w.shop, &49), Ok(Ok(())));
 }
 
 #[test]
