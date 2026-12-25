@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
+import { asks } from '../lib/notice';
 import type { Letter } from '../lib/post';
 import { readRound } from '../lib/round';
 import { live, money } from '../lib/world';
@@ -66,8 +67,7 @@ export default function RoundPage() {
       ) : (
         <p className="desk__lead">
           Somebody uses their work and has sent each of them a letter. Is one of these pages yours? Then open it: you
-          show that you run the page, and the money is in an account of your own. Nobody will ask you for a password, a
-          fee or a card.
+          show that you run the page, and the money is in an account of your own. {asks}
           {!live && ' This is a trial on the test network of Stellar, so the dollars are worth nothing.'}
         </p>
       )}

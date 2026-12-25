@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
+import { asks } from '../lib/notice';
 import { ageOf, type Age } from '../lib/age';
 import { valid } from '../lib/names';
 import type { Letter, Site } from '../lib/post';
@@ -130,7 +131,7 @@ export default function One() {
                 It is fair to ask. The money is in the Stellar account of {name}, and you can see it there without us.
               </p>
               <ul>
-                <li>You will not be asked for a password, a card or a fee.</li>
+                <li>{asks}</li>
                 <li>
                   You prove that you run the site by putting one small file on it, or one line in its name records. You
                   can delete it after.

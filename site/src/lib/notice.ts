@@ -3,6 +3,11 @@ import { base, live, money } from './world';
 /** The account on GitHub that has this page, if it is one of theirs. */
 export const onGithub = (name: string) => /^([a-z0-9-]+)\.github\.io$/.exec(name)?.[1] ?? '';
 
+/** What the owner is not asked for. On the main network the network itself takes a little, so nobody is told that it is free. */
+export const asks = live
+  ? 'Nobody will ask you for a password or a card. The network takes about a tenth of an XLM from your own wallet.'
+  : 'Nobody will ask you for a password, a fee or a card.';
+
 /** What a sender tells the owner of a website. It asks for nothing and has to sound like it, because so does a trick. */
 export function notice(l: { name: string; amount: number; note: string; number: string; firm?: number }) {
   const link = `${location.origin}${base}/letter/${l.name}/${l.number}`;
@@ -22,7 +27,7 @@ export function notice(l: { name: string; amount: number; note: string; number: 
 
 I have sent ${dollars} to ${l.name}${l.note ? ` for: ${l.note}` : ''}.
 
-It waits in an account on Stellar that belongs to ${l.name}, until the person who runs it opens that account. You open it by showing that you run the website, the way you do when you ask for its certificate. Nobody will ask you for a password, a fee or a card.
+It waits in an account on Stellar that belongs to ${l.name}, until the person who runs it opens that account. You open it by showing that you run the website, the way you do when you ask for its certificate. ${asks}
 ${page}${until}${trial}
 See it here: ${link}
 Or go there yourself and type ${l.name}. You will find the same money.
@@ -36,7 +41,7 @@ export const roundNotice = (link: string, dollars: number, people: number) =>
 
 ${link}
 
-Is one of them yours? On GitHub it takes one file that you commit, and about two minutes. Nobody will ask you for a password, a fee or a card.${live ? '' : ' This is a trial on the test network of Stellar, so the dollars are worth nothing.'}
+Is one of them yours? On GitHub it takes one file that you commit, and about two minutes. ${asks}${live ? '' : ' This is a trial on the test network of Stellar, so the dollars are worth nothing.'}
 `;
 
 /** Addresses that a website should have by an old rule of the internet (RFC 2142). */

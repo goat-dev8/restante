@@ -63,6 +63,11 @@
   font: 700 21px var(--label);
   cursor: pointer;
 }
+@media (min-width: 900px) {
+  .ledger tbody td:first-child {
+    overflow-wrap: break-word;
+  }
+}
 @media (max-width: 620px) {
   .ledger thead {
     display: none;

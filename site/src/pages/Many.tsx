@@ -152,7 +152,8 @@ export default function Many() {
           {money(now.posted.reduce((n, p) => n + p.amount, 0))} in{' '}
           {now.txs.length === 1 ? 'one signature' : `${now.txs.length} signatures`}.{' '}
           {straight > 0 && `${straight} went straight to the owner. `}
-          {held.length > 0 && 'The rest is held until somebody calls for it. They do not know yet, so tell them.'}
+          {held.length > 0 &&
+            `${straight > 0 ? 'The rest' : 'It'} is held until somebody calls for it. They do not know yet, so tell them.`}
         </p>
         {held.length > 0 && (
           <>
