@@ -18,7 +18,8 @@
     "test:pages": "playwright test",
     "watch": "node tools/watch.mjs",
     "pay": "node tools/pay.mjs",
-    "paid-page": "node tools/paid-page.mjs"
+    "paid-page": "node tools/paid-page.mjs",
+    "survey": "node tools/survey.mjs"
   },
   "dependencies": {
     "@albedo-link/intent": "0.12.0",

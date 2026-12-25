@@ -5,22 +5,35 @@ import { Link } from 'react-router-dom';
 import type { Papers } from '../lib/papers';
 import happened from '../happened.json';
 import { live, seeContract, seeTx, source, world } from '../lib/world';
+import { someShop } from '../lib/names';
 import { codeOf } from '../lib/words';
 import { CopyButton } from '../paper/copy';
 import './letter.css';
 import { PapersCard } from './Papers';
 
+/** Whether somebody has begun to scroll. Before that the sheets lie flat, so that a picture of the whole page shows them. */
+function useScrolled() {
+  const [moved, setMoved] = useState(false);
+  useEffect(() => {
+    const on = () => setMoved(true);
+    window.addEventListener('scroll', on, { once: true, passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, []);
+  return moved;
+}
+
 /** One third of the letter. It is folded away until it is reached, and then it opens flat. */
 function Fold({ children, id, className = '' }: { children: ReactNode; id: string; className?: string }) {
   const ref = useRef<HTMLElement>(null);
   const still = useReducedMotion();
+  const moving = useScrolled();
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start 1.02', 'start 0.55'] });
   const rotateX = useTransform(scrollYProgress, [0, 1], [-62, 0]);
   const shade = useTransform(scrollYProgress, [0, 1], [0.34, 0]);
   return (
-    <motion.section ref={ref} id={id} className={`fold ${className}`} style={still ? undefined : { rotateX, transformPerspective: 1500 }}>
+    <motion.section ref={ref} id={id} className={`fold ${className}`} style={still || !moving ? undefined : { rotateX, transformPerspective: 1500 }}>
       {children}
-      {!still && <motion.i className="fold__shade" aria-hidden style={{ opacity: shade }} />}
+      {!still && moving && <motion.i className="fold__shade" aria-hidden style={{ opacity: shade }} />}
     </motion.section>
   );
 }
@@ -63,18 +76,18 @@ export function Letter() {
       </Fold>
       {!live && happened.steps.length > 0 && (
         <Fold id="happened">
-          <h2>It has happened</h2>
+          <h2>Our own first letter</h2>
           <div className="letter__two happened">
             <div className="letter__text">
               <p>
                 <a href={`https://${happened.site}`} target="_blank" rel="noreferrer">
                   {happened.site}
                 </a>{' '}
-                is a real website. Its certificate came from Let&rsquo;s Encrypt, and the contract read it on the Stellar test network. Every line here is a transaction that you can open.
+                is a page of our own, so that we could try both sides. Its certificate is a real one from Let&rsquo;s Encrypt, and the contract read it on the Stellar test network. Every line here is a transaction that you can open.
               </p>
-              <Link className="label" to={`/?to=${happened.site}`}>
-                Send it a letter
-              </Link>
+              <a className="label is-red" href={`/practice/?to=${someShop()}&note=Invoice%207`}>
+                Try both sides yourself
+              </a>
             </div>
             <ol className="track">
               {happened.steps.map((s) => (
@@ -154,9 +167,9 @@ export function Letter() {
 }
 
 const ENCLOSED = [
-  ['/invoice', 'An invoice with a new account number', 'Drop the file. If the website in it registered this file, you see so and can pay it. If one digit was changed on the way, nobody has ever sent it.', 'Check an invoice'],
-  ['/many', 'Twenty websites, one signature', 'A table of suppliers, or the package.json of your project, to thank the people whose work it is built on.', 'Post many'],
-  ['/card', 'A card for a colleague or a program', 'It pays the websites you name, up to a limit a day, and nobody else. A stolen key is worth what is left of today.', 'Make a card'],
+  ['/many', 'For everybody behind your project', 'Give your package.json. It finds the websites of the people who wrote those packages, and shares a sum between them. One signature. What nobody collects, you take back.', 'Thank them'],
+  ['/invoice', 'An invoice with a new account number', 'A website can register the invoices it sends. Then you see whether this file is one of them, and can pay it without typing an account number.', 'Check an invoice'],
+  ['/card', 'A card for a colleague or a program', 'It pays the websites you name, up to a limit a day, and nobody else. A stolen key can do no more, until you take the money back.', 'Make a card'],
 ] as const;
 
 const IFS = [
@@ -164,10 +177,12 @@ const IFS = [
   ['somebody breaks into the website?', 'If it has an owner here, the thief waits seven days, and the owner can object once with their wallet, which makes it four weeks. If nobody has collected yet, whoever controls the site first gets the money.'],
   ['the address is sold?', 'The account goes with it. Papers count for 90 days, and after that new money can be taken back until somebody shows new ones.'],
   ['you disappear?', 'The contracts have no administrator and no off switch. Any wallet can go on using them without this page.'],
+  ['Let’s Encrypt signs in another way one day?', 'Then these contracts can check no new papers. What nobody has collected goes back to the senders, and owners have 180 days from their last papers to take their money out.'],
 ];
 
 const WHY = [
-  ['pay by bank or PayPal?', 'Do, if you have the right account and are sure of it. This is for when you know the website and nothing else, or when an account number has just changed and you want to know who changed it.'],
+  ['pay by bank or PayPal?', 'Do, if you have the account. Banks in the euro area even compare the name with the number for you. This is for when you know somebody’s website and nothing else: no legal name, no bank, no country.'],
+  ['use a sponsor page?', 'If they have one, use it. Most people who write the small packages have none. Here you can send first, and they decide later.'],
   ['put an account in stellar.toml?', 'If the site has done that, use it. It works after the owner has done something, and only for an app that can fetch a page. Here you can pay first, and a contract can check the owner by itself.'],
   ['send a link by email?', 'Whoever opens a link has the money. A forwarded mail or a stolen mailbox is enough. A certificate needs the website.'],
   ['trust you?', 'You do not have to. This page has no server, and the contracts have no administrator. The key of a certificate can stay on your own machine.'],

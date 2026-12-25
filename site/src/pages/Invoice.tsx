@@ -3,10 +3,11 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { look } from '../lib/check';
+import type { Sample } from '../lib/pdf';
 import { ageOf, type Age } from '../lib/age';
 import type { Bill } from '../lib/bills';
-import { asAddress } from '../lib/names';
-import { cut, live, money, seeTx, practice } from '../lib/world';
+import { asAddress, someShop } from '../lib/names';
+import { base, cut, live, money, seeTx, practice } from '../lib/world';
 import { inWords } from '../lib/words';
 import { Typed } from '../paper/Typed';
 import { usePurse } from '../purse';
@@ -20,6 +21,8 @@ type File_ = { name: string; print: Uint8Array };
 export default function Invoice() {
   const [params, setParams] = useSearchParams();
   const mine = params.get('do') === 'register';
+  /** A file that goes from one side of the desk to the other, for somebody who plays both. */
+  const [passed, setPassed] = useState<File_ | null>(null);
   useEffect(() => {
     document.title = 'Invoice | Restante';
   }, []);
@@ -33,7 +36,7 @@ export default function Invoice() {
           I am sending one
         </button>
       </div>
-      {mine ? <Register /> : <Check />}
+      {mine ? <Register onShow={(f) => (setPassed(f), setParams({}))} /> : <Check given={passed} />}
     </main>
   );
 }
@@ -60,13 +63,13 @@ function Drop({ onFile, title, children }: { onFile: (f: File_) => void; title: 
 }
 
 const SAMPLES: [string, string][] = [
-  ['invoice-1042.pdf', 'the real one'],
+  ['invoice-1042.pdf', 'one that is registered'],
   ['invoice-1042-changed.pdf', 'the same with another account number'],
   ['invoice-1041.pdf', 'one that is paid already'],
 ];
 
 /** The payer's side. One question, one answer, and a stamp. */
-function Check() {
+function Check({ given }: { given: File_ | null }) {
   const [file, setFile] = useState<File_ | null>(null);
   const [found, setFound] = useState<Bill[] | null>(null);
   const [why, setWhy] = useState('');
@@ -84,6 +87,7 @@ function Check() {
       if (turn === latest.current) setWhy(inWords(e, 'invoice'));
     }
   };
+  useEffect(() => void (given && ask(given)), [given]);
   const sample = async (n: string) => {
     const b = await (await fetch(`/samples/${n}`)).blob();
     await ask({ name: n, print: await (await import('../lib/bills')).printOf(b) });
@@ -91,7 +95,7 @@ function Check() {
   return (
     <>
       <h1>Did they really send this?</h1>
-      <p className="desk__lead">An invoice in an email can be changed on its way: one new account number, and the money is gone. Show the file here. If the website registered it, you will see which one, and you can pay it without typing any account number at all.</p>
+      <p className="desk__lead">An invoice in an email can be changed on its way: one new account number, and the money is gone. A website can register the invoices it sends. Show the file here, and you see whether this is one of them.</p>
       <Drop title="Choose the invoice" onFile={(f) => void ask(f)}>
         {!live && !practice && (
           <p>
@@ -109,7 +113,7 @@ function Check() {
         )}
         {practice && (
           <p>
-            Nothing at hand? <Link to="/collect">Be the owner of a website</Link> and register any file. Then show it here.
+            Nothing at hand? <Link to="/invoice?do=register">Send one yourself first</Link>. Then show it here.
           </p>
         )}
       </Drop>
@@ -121,11 +125,11 @@ function Check() {
               {why && <p className="no">{why}</p>}
               {found?.length === 0 && (
                 <div className="answer is-bad">
-                  <span className="rubber">Never sent</span>
+                  <span className="rubber">Not registered</span>
                   <div>
                     <h2>No website has registered this file</h2>
                     <p>
-                      Either the sender does not use this, or the file was changed after it was sent. Do not pay the account number in it before you have called them, on a number you already had.
+                      Most companies do not register theirs, so this alone says nothing about them. If this one does, the file was changed after it was sent. Either way, call them before you pay a new account number, on a number you already had.
                     </p>
                   </div>
                 </div>
@@ -208,7 +212,8 @@ function Answer({ b, file, again }: { b: Bill; file: File_; again: () => void })
         )}
         {b.state === 'open' && sure && short && (
           <p>
-            There {purse.kind === 'test' || !purse.id ? 'is about $115 in a test wallet' : `is ${money(purse.dollars ?? 0)} in this wallet`}, so this one cannot be paid from it.
+            There {purse.kind === 'test' || !purse.id ? 'is about $100 in a test wallet' : `is ${money(purse.dollars ?? 0)} in this wallet`}, so this one cannot be paid from it.{' '}
+            {!live && !practice && <a href="/practice/invoice?do=register">Make one of your own and pay it</a>}
           </p>
         )}
         {why && <p className="no">{why}</p>}
@@ -219,11 +224,11 @@ function Answer({ b, file, again }: { b: Bill; file: File_; again: () => void })
 }
 
 /** The sender's side: a fingerprint under the name of the website. */
-function Register() {
+function Register({ onShow }: { onShow: (f: File_) => void }) {
   const purse = usePurse();
   const [params] = useSearchParams();
   const [file, setFile] = useState<File_ | null>(null);
-  const [typed, setTyped] = useState(params.get('for') ?? '');
+  const [typed, setTyped] = useState(() => params.get('for') ?? (practice ? someShop() : ''));
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [due, setDue] = useState(() => new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10));
@@ -236,6 +241,19 @@ function Register() {
     const wait = setTimeout(() => void import('../lib/post').then((m) => m.lookAt(site)).then((s) => setKeeper({ name: site, account: s.keeper }), () => {}), 320);
     return () => clearTimeout(wait);
   }, [site]);
+  const [made, setMade] = useState<Sample | null>(null);
+  const sample = async (s: Sample): Promise<File_> => {
+    const [{ sampleInvoice }, { printOf }] = await Promise.all([import('../lib/pdf'), import('../lib/bills')]);
+    return { name: `invoice-${s.number}.pdf`, print: await printOf(sampleInvoice(s)) };
+  };
+  const begin = async () => {
+    const name = site || 'your-company.example';
+    const s = { site: name, number: 1000 + Math.floor(Math.random() * 9000), dollars: 24, account: (await import('../lib/stellar')).boxOf(name) };
+    setMade(s);
+    setFile(await sample(s));
+    setAmount('24.00');
+    setNote(`Invoice ${s.number}`);
+  };
   const own = !!keeper && keeper.name === site && !!purse.id && keeper.account === purse.id;
   const send = async (e: FormEvent) => {
     e.preventDefault();
@@ -253,16 +271,31 @@ function Register() {
       <>
         <h1>Now it can be checked</h1>
         <p className="desk__lead">
-          Send {file!.name} the way you always do, and tell them to show it at <b>{location.host}/invoice</b> before they pay. Send exactly this file: saving it again makes another one.
+          Send {file!.name} the way you always do, and tell them to show it at{' '}
+          <b>
+            {location.host}
+            {base}/invoice
+          </b>{' '}
+          before they pay. Send exactly this file: saving it again makes another one.
         </p>
         <p>
           <a href={seeTx(state.tx)} target="_blank" rel="noreferrer">
             See it on Stellar
           </a>
         </p>
-        <button type="button" className="label" onClick={() => (setState({}), setFile(null), setAmount(''), setNote(''))}>
-          Register another
-        </button>
+        <div className="row">
+          <button type="button" className="label is-red" onClick={() => onShow(file!)}>
+            Now be the customer
+          </button>
+          {made && (
+            <button type="button" className="label" onClick={() => void sample({ ...made, account: 'GDX9KQ7T2M4VZLWJ5PH8RNC3YBEF6SAUDOGI2XQ4T7M9KVLWZ5PH41QK' }).then(onShow)}>
+              Show it with another account number
+            </button>
+          )}
+          <button type="button" className="quiet" onClick={() => (setState({}), setFile(null), setMade(null), setAmount(''), setNote(''))}>
+            Register another
+          </button>
+        </div>
       </>
     );
   return (
@@ -279,13 +312,22 @@ function Register() {
             ? purse.id
               ? `${site} belongs to ${cut(keeper.account, 5, 5)} here. Use that wallet to register an invoice.`
               : `${site} is known here. Connect the wallet it belongs to.`
-            : `Nobody runs ${site} here yet. Collect it first, then come back.`}
+            : `Nobody runs ${site} here yet. `}
+          {!keeper.account && <Link to={`/collect?for=${site}&then=invoice`}>{practice ? 'Be its owner first' : 'Collect it first'}</Link>}
         </p>
       )}
       <Drop title={file ? 'Choose another file' : 'Choose the invoice'} onFile={setFile}>
         {file && (
           <p>
             <b>{file.name}</b>
+          </p>
+        )}
+        {!live && !file && (
+          <p>
+            Nothing at hand?{' '}
+            <button type="button" className="quiet" onClick={() => void begin()}>
+              Make a sample invoice
+            </button>
           </p>
         )}
       </Drop>

@@ -24,7 +24,11 @@ const once = (name: string, type: string) =>
  */
 export async function lookUp(name: string): Promise<Known> {
   if (practice) return { exists: true, takes: true, only: [] };
-  if ((await ask(name, 'A')).Status === 3) return { exists: false, takes: false, only: [] };
+  const none: Known = { exists: false, takes: false, only: [] };
+  if ((await ask(name, 'A')).Status === 3) return none;
+  // Every name under github.io has an address, whether somebody has that account or not.
+  const account = /^([a-z0-9-]+)\.github\.io$/.exec(name)?.[1];
+  if (account && (await fetch(`https://api.github.com/users/${account}`, { signal: AbortSignal.timeout(7000) }).catch(() => null))?.status === 404) return none;
   const parts = name.split('.');
   // The nearest rule counts, from the address itself upwards.
   for (let i = 0; i < parts.length - 1; i++) {

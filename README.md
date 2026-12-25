@@ -97,7 +97,7 @@ What it uses of Stellar: contract accounts whose signature is [delegated](contra
 - Nobody outside this project has audited it. It runs on the test network. [docs/MAINNET.md](docs/MAINNET.md) has the steps and the costs for the main one.
 - A plain transfer from another app cannot be recalled. A letter posted here can.
 - Papers count for 90 days. After that new letters can be recalled until fresh ones are shown.
-- 10% of the 2,000 best-known websites do not let Let's Encrypt make certificates for them, so their owners could not collect. The page looks first and does not let you post to them.
+- 205 of the 2,000 best-known websites do not let Let's Encrypt make certificates for them, so their owners could not collect ([the list](docs/survey.csv), and `npm run survey -- 100` to check it). The page looks first and does not let you post to them.
 
 ## Check it
 

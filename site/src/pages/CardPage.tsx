@@ -70,6 +70,15 @@ export default function CardPage() {
           }}
         />
       )}
+      {!card && card !== undefined && (
+        <Given
+          onGiven={(c) => {
+            void import('../lib/card').then((k) => setCards(k.cards()));
+            setWhy('');
+            setCard(c);
+          }}
+        />
+      )}
       {card && <Mine key={card.id} card={card} state={state} refresh={() => read(card.id).catch(() => {})} onNew={() => (setCard(null), setState(null), setWhy(''))} />}
     </main>
   );
@@ -149,6 +158,40 @@ function Make({ onMade }: { onMade: (c: Card, trouble: string) => void }) {
       </button>
       {wallets && <Wallets onClose={() => setWallets(false)} />}
     </form>
+  );
+}
+
+/** The other end of a card: somebody was given its two lines and wants to pay with it. */
+function Given({ onGiven }: { onGiven: (c: Card) => void }) {
+  const [id, setId] = useState('');
+  const [key, setKey] = useState('');
+  const [why, setWhy] = useState('');
+  const take = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      onGiven((await import('../lib/card')).adopt(id.trim(), key.trim()));
+    } catch (err) {
+      setWhy(inWords(err));
+    }
+  };
+  return (
+    <details className="given">
+      <summary>Somebody gave me a card</summary>
+      <form onSubmit={(e) => void take(e)}>
+        <label className="field">
+          <span>Card</span>
+          <input required value={id} onChange={(e) => setId(e.target.value)} placeholder="C…" autoComplete="off" spellCheck={false} />
+        </label>
+        <label className="field">
+          <span>Its key. It stays in this browser</span>
+          <input required type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="S…" autoComplete="off" spellCheck={false} />
+        </label>
+        <button type="submit" className="label">
+          Use it
+        </button>
+        {why && <p className="no">{why}</p>}
+      </form>
+    </details>
   );
 }
 

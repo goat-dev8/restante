@@ -30,6 +30,12 @@ if (key.asymmetricKeyDetails?.namedCurve !== 'prime256v1') {
   process.exit(1);
 }
 const [cert, ...above] = chain.map((c) => c.raw);
+const life = (Date.parse(chain[0].validTo) - Date.parse(chain[0].validFrom)) / 86_400_000;
+if (life > 46) {
+  console.error(`This certificate lives ${Math.round(life)} days. The contract takes only the kind that is made after a fresh look at the website, which lives 45 days or less.`);
+  console.error('Ask for it once, and every renewal will be of that kind: certbot certonly --key-type ecdsa --preferred-profile tlsserver -d your-site.com');
+  process.exit(1);
+}
 
 // The clerk has to know who signed it. If Let's Encrypt has a new key, the chain says who vouches for it.
 const ids = above.map(idOf);

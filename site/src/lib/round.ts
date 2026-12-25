@@ -50,6 +50,19 @@ export function readTable(text: string): Round {
 /** Homes of code that belong to a company and not to the person who wrote the code. */
 const NOT_THEIRS = /(^|\.)(github|gitlab|npmjs|bitbucket|unpkg|jsdelivr|opencollective|sourceforge)\.(com|org|net)$/;
 type Package = { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+type Entry = { homepage?: string; repository?: string | { url?: string } };
+
+/**
+ * The website of the people behind a package. If it has none of its own, it is the page that GitHub gives to the account
+ * where the code is: only the one who has the account `someone` can put anything on `someone.github.io`.
+ */
+export function homeOf(p: Entry): string {
+  const own = asAddress(p.homepage ?? '');
+  if (own && !NOT_THEIRS.test(own)) return own;
+  const code = `${typeof p.repository === 'string' ? p.repository : (p.repository?.url ?? '')} ${p.homepage ?? ''}`;
+  const account = /github(?:\.com)?[/:]([a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?)\//i.exec(code)?.[1];
+  return account ? `${account.toLowerCase()}.github.io` : '';
+}
 
 /** Finds the websites behind the packages that a project is built on. Several packages may come from one site. */
 export async function readPackages(text: string): Promise<{ sites: Map<string, string[]>; left: Round['left'] }> {
@@ -62,8 +75,8 @@ export async function readPackages(text: string): Promise<{ sites: Map<string, s
     Array.from({ length: 8 }, async () => {
       for (let n = todo.shift(); n; n = todo.shift()) {
         const r = await fetch(`https://registry.npmjs.org/${n.replace('/', '%2f')}/latest`, { signal: AbortSignal.timeout(12_000) }).catch(() => null);
-        const home = r?.ok ? asAddress(((await r.json()) as { homepage?: string }).homepage ?? '') : '';
-        if (!home || NOT_THEIRS.test(home)) left.push({ what: n, why: r?.ok ? 'has no website of its own' : 'could not be looked up' });
+        const home = r?.ok ? homeOf((await r.json()) as Entry) : '';
+        if (!home) left.push({ what: n, why: r?.ok ? 'says nowhere who made it' : 'could not be looked up' });
         else sites.set(home, [...(sites.get(home) ?? []), n]);
       }
     }),

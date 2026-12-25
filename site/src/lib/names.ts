@@ -26,9 +26,15 @@ export function readAddress(typed: string): Read {
   // The address with www in front is the same website for people, so it is the same one here.
   const name = host.replace(/^www\.(?=[^.]+\.)/, '');
   if (!valid(name)) return no('That is not a web address.');
+  if (isEnding(name)) return no('That is only the end of an address. Many websites share it, and nobody runs it.');
   const shown = name.split('.').map(toLetters).join('.');
   return { name, shown, odd: shown.split('.').some(looksLikeAnother), why: '' };
 }
+
+/** Places under which others have their websites. */
+export const SHARED = ['github.io', 'gitlab.io', 'pages.dev', 'workers.dev', 'vercel.app', 'netlify.app', 'onrender.com', 'web.app', 'firebaseapp.com', 'herokuapp.com', 'blogspot.com', 'wordpress.com', 'neocities.org', 'surge.sh', 'fly.dev'];
+/** `co.uk` and `github.io` are not websites. Neither is anything under `arpa`, which is for machines. */
+const isEnding = (name: string) => SHARED.includes(name) || /^(co|com|org|net|gov|ac|edu|gob|or|ne)\.[a-z]{2}$/.test(name) || name.endsWith('.arpa');
 
 /** Only the address, or nothing. */
 export const asAddress = (typed: string) => readAddress(typed).name;
@@ -96,3 +102,6 @@ export function mistakenFor(name: string): string {
   if (KNOWN.includes(own)) return '';
   return KNOWN.find((k) => k.length > 4 && (plain(own) === plain(k) || (near(own, k) && own[0] === k[0]))) ?? '';
 }
+
+/** A name for somebody who tries the practice office. All visitors share it, so everybody gets another one. */
+export const someShop = () => `shop-${Math.random().toString(36).slice(2, 7)}.example`;

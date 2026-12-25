@@ -1,4 +1,4 @@
-import { Address, authorizeEntry, hash, Keypair, Operation, rpc, type Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import { Address, authorizeEntry, hash, Keypair, Operation, StrKey, rpc, type Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 
 import { fromUnits, toUnits } from './purse';
 import type { Signer } from './signer';
@@ -23,6 +23,14 @@ export const cards = (): Card[] => {
 };
 const write = (l: Card[]) => localStorage.setItem(SHELF, JSON.stringify(l));
 const keepCard = (c: Card) => write([c, ...cards()]);
+/** Keeps a card that somebody else has made and handed over. */
+export function adopt(id: string, key: string): Card {
+  if (!StrKey.isValidContract(id)) throw new No('That is not a card. It starts with C and has 56 letters.');
+  if (!StrKey.isValidEd25519SecretSeed(key)) throw new No('That is not the key of a card. It starts with S and has 56 letters.');
+  const card = { id, key, at: Date.now() };
+  if (!cards().some((c) => c.id === id)) keepCard(card);
+  return card;
+}
 /** Forgets a card that was never made, or one that is empty. */
 export const dropCard = (c: Card) => write(cards().filter((x) => x.id !== c.id));
 const rule = (r: Rule) => val.form({ site: val.text(r.site), limit: val.amount(toUnits(r.limit)), every: val.time(r.every * 1000), proved: xdr.ScVal.scvBool(r.proved) });

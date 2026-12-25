@@ -60,7 +60,13 @@ SECRET=S… npm run keep -- mainnet example.com --spend    # pays it, and for on
 
 ## On the server of a website
 
-The proof of a website lasts 90 days. A server that already renews its certificate can show each new one by itself:
+The proof of a website lasts 90 days. A server can show each new certificate by itself. The contract takes only the kind that lives 45 days, so ask for that kind once (certbot 4 or newer). Every renewal is of the same kind then:
+
+```bash
+certbot certonly --key-type ecdsa --preferred-profile tlsserver -d example.com
+```
+
+And let every renewal be shown:
 
 ```bash
 certbot renew --deploy-hook 'cd /opt/restante/site && SECRET=S… npm run claim -- mainnet G…'

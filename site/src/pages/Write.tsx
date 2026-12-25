@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import type { Age } from '../lib/age';
 import type { Known } from '../lib/dns';
 import { forget, keep, type Posted } from '../lib/drawer';
-import { mistakenFor, readAddress } from '../lib/names';
+import { mistakenFor, readAddress, someShop } from '../lib/names';
 import type { Site } from '../lib/post';
 import { clock, cut, live, money, practice, seeTx, shelf } from '../lib/world';
 import { Unsure, inWords } from '../lib/words';
@@ -21,7 +21,10 @@ import './write.css';
 
 type Now = { at: 'writing' } | { at: 'posting'; wallet: boolean } | { at: 'posted'; p: Posted; why?: string } | { at: 'returning'; p: Posted } | { at: 'returned'; p: Posted } | { at: 'failed'; why: string; unsure?: boolean };
 /** What is known about the website. The two that decide whether it can be paid say so when they could not be asked. */
-type Seen = { name: string; site?: Site | null; known?: Known | null; age?: Age | null };
+type Seen = { name: string; site?: Site | null; known?: Known | null; age?: Age | null; toml?: string | null };
+
+/** What the test market gives for the coins of a new test wallet, less what may change. */
+const TEST_MONEY = 100;
 
 const DAY = 86_400_000;
 /** A sender can promise to leave the money for this long. */
@@ -65,7 +68,7 @@ const DRAFT = shelf('draft');
 type Draft = { typed: string; note: string; other: string; free: boolean; value: number; firm: boolean };
 function begun(params: URLSearchParams): Draft {
   const asked = Number(params.get('amount'));
-  const amount = asked > 0 && asked <= MOST ? asked : 0;
+  const amount = asked >= 0.01 && asked <= MOST ? Math.floor(asked * 100 + 1e-6) / 100 : 0;
   const none: Draft = { typed: params.get('to') ?? '', note: params.get('note') ?? '', value: amount || 5, free: !!amount && !VALUES.includes(amount as 5), other: amount && !VALUES.includes(amount as 5) ? String(amount) : '', firm: false };
   if (none.typed || none.note || amount) return none;
   try {
@@ -107,6 +110,7 @@ export function Write() {
       import('../lib/post').then((m) => m.lookAt(name)).then((site) => tell({ site }), () => tell({ site: null }));
       import('../lib/dns').then((m) => m.lookUp(name)).then((known) => tell({ known }), () => tell({ known: null }));
       import('../lib/age').then((m) => m.ageOf(name)).then((age) => tell({ age }), () => {});
+      if (!practice) import('../lib/toml').then((m) => m.ownAccounts(name)).then((toml) => tell({ toml }), () => {});
     }, 320);
     return () => {
       gone = true;
@@ -116,10 +120,15 @@ export function Write() {
 
   const claimed = !!seen?.site?.keeper;
   const like = name ? mistakenFor(name) : '';
-  const poor = purse.dollars !== null && purse.kind !== 'test' && purse.dollars < d.value;
+  // A test wallet begins with about this much.
+  const has = purse.dollars ?? (live ? Infinity : TEST_MONEY);
+  const poor = has < d.value;
+  const much = d.value > MOST;
+  // Somebody runs it here, and somebody else says so too.
+  const torn = !!seen?.site?.record?.next;
   // Nothing can be posted until every question has its answer. No answer is not a yes.
   const good = !!seen?.site && !!seen.known?.exists && (seen.known.takes || claimed);
-  const ready = !!name && d.value > 0 && good && !('odd' in read && read.odd) && (!like || sure === name) && !poor;
+  const ready = !!name && d.value > 0 && good && !('odd' in read && read.odd) && ((!like && !torn) || sure === name) && !poor && !much;
 
   const send = async (e: FormEvent) => {
     e.preventDefault();
@@ -208,7 +217,7 @@ export function Write() {
               </label>
             )}
             <div className="address__say" role="status">
-              <Remark typed={d.typed} read={read} seen={seen} claimed={claimed} like={like} sure={sure === name} poor={poor} now={now} onSure={() => setSure(name)} onRetry={() => setRound(round + 1)} />
+              <Remark typed={d.typed} read={read} seen={seen} claimed={claimed} like={like} sure={sure === name} poor={poor ? has : null} much={much} now={now} onSure={() => setSure(name)} onRetry={() => setRound(round + 1)} onName={() => put({ typed: someShop() })} />
             </div>
           </div>
 
@@ -289,7 +298,7 @@ function Postage({ d, name, put }: { d: Draft; name: string; put: (d: Partial<Dr
             placeholder="0.00"
             onChange={(e) => {
               const v = e.target.value.replace(',', '.').replace(/[^\d.]/g, '');
-              if (/^\d{0,5}(\.\d{0,2})?$/.test(v)) put({ other: v, value: Number(v) || 0 });
+              if (/^\d{0,8}(\.\d{0,2})?$/.test(v)) put({ other: v, value: Number(v) || 0 });
             }}
           />
         </label>
@@ -298,10 +307,10 @@ function Postage({ d, name, put }: { d: Draft; name: string; put: (d: Partial<Dr
   );
 }
 
-type RemarkProps = { typed: string; read: ReturnType<typeof readAddress>; seen: Seen | null; claimed: boolean; like: string; sure: boolean; poor: boolean; now: Now; onSure: () => void; onRetry: () => void };
+type RemarkProps = { typed: string; read: ReturnType<typeof readAddress>; seen: Seen | null; claimed: boolean; like: string; sure: boolean; poor: number | null; much: boolean; now: Now; onSure: () => void; onRetry: () => void; onName: () => void };
 
 /** One answer at a time to: can I pay this, and what will happen? */
-function Remark({ typed, read, seen, claimed, like, sure, poor, now, onSure, onRetry }: RemarkProps) {
+function Remark({ typed, read, seen, claimed, like, sure, poor, much, now, onSure, onRetry, onName }: RemarkProps) {
   const bad = (mark: string, text: ReactNode) => (
     <>
       {mark && <span className="rubber">{mark}</span>}
@@ -325,7 +334,19 @@ function Remark({ typed, read, seen, claimed, like, sure, poor, now, onSure, onR
   if (!typed.trim())
     return (
       <p>
-        Any website you know. Its owner needs no wallet and no sign-up yet. Or post <Link to="/many">many at once</Link>.
+        For the people behind something you use, or anybody whose address you know and whose account you do not. They need no wallet yet.{' '}
+        {practice ? (
+          <button type="button" className="quiet" onClick={onName}>
+            Give me a name
+          </button>
+        ) : <Link to="/many">Thank everybody in your package.json</Link>}
+        {!practice && !live && (
+          <>
+            {' '}
+            or <a href={`/practice/?to=${someShop()}&note=Invoice%207`}>try both sides in a minute</a>
+          </>
+        )}
+        .
       </p>
     );
   if (!read.name) return <p className={read.why.startsWith('Keep') ? '' : 'no'}>{read.why}</p>;
@@ -343,10 +364,18 @@ function Remark({ typed, read, seen, claimed, like, sure, poor, now, onSure, onR
       </p>
     );
   if (!seen?.known || !seen.site) return <p>Looking it up.</p>;
+  const torn = !!seen.site.record?.next;
   const young = seen.age && Date.now() - seen.age.since.getTime() < 120 * DAY;
   return (
     <>
-      {like && !sure ? (
+      {torn && !sure ? (
+        <p className="no">
+          <b>Two people say that they run {shown}.</b> Somebody may have broken into it. It is settled on {clock(Number(seen.site.record!.at) * 1000)}, so better wait.{' '}
+          <button type="button" className="quiet" onClick={onSure}>
+            Send it all the same
+          </button>
+        </p>
+      ) : like && !sure ? (
         <p className="no">
           <b>This is not {like}.</b> It is {shown}, which only looks like it.{' '}
           <button type="button" className="quiet" onClick={onSure}>
@@ -356,13 +385,23 @@ function Remark({ typed, read, seen, claimed, like, sure, poor, now, onSure, onR
       ) : (
         <p>{claimed ? 'The owner has shown their papers here. Money is theirs at once, and cannot be taken back.' : 'Nobody has collected here yet. The money waits in the account of the website, and you can take it back.'}</p>
       )}
+      {seen.toml && !(like && !sure) && (
+        <p className="fine">
+          {shown} also names Stellar accounts of its own.{' '}
+          <a href={seen.toml} target="_blank" rel="noreferrer">
+            Look there
+          </a>{' '}
+          if you know which one takes payments.
+        </p>
+      )}
       {(seen.age || shown !== name || shown.length > 34) && !(like && !sure) && (
         <p className={young ? 'no' : 'fine'}>
           {shown !== name ? `Written ${name} in full. ` : shown.length > 34 && `${shown}. `}
           {seen.age && (young ? `Careful: ${seen.age.name} was registered only ${ago(seen.age.since)} ago.` : `Registered since ${seen.age.since.getFullYear()}.`)}
         </p>
       )}
-      {poor && <p className="no">There is not enough money in this wallet.</p>}
+      {much && <p className="no">No more than {money(MOST)} fits on one envelope.</p>}
+      {poor !== null && !much && <p className="no">There is only {money(Math.floor(poor * 100) / 100)} in {live ? 'this' : 'the test'} wallet.</p>}
     </>
   );
 }
@@ -443,9 +482,14 @@ function After({ now, p, onBack, onAgain }: { now: Now; p: Posted; onBack: () =>
         </button>
       )}
       {held && practice && (
-        <Link className="label" to={`/collect?for=${p.name}`}>
+        <Link className="label is-red" to={`/collect?for=${p.name}`}>
           Now be the owner
         </Link>
+      )}
+      {held && !practice && !live && (
+        <a className="label" href={`/practice/?to=${someShop()}&amount=${p.amount}&note=${encodeURIComponent(p.note)}`}>
+          See the owner’s side
+        </a>
       )}
       {held && (
         <button type="button" className="quiet" onClick={onAgain}>

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import type { Outcome, Stage } from '../lib/claim';
-import { asAddress } from '../lib/names';
+import { asAddress, someShop } from '../lib/names';
 import type { Papers } from '../lib/papers';
 import type { Claiming } from '../lib/pocket';
 import type { Letter, Site } from '../lib/post';
@@ -167,7 +167,7 @@ export default function Collect() {
             {!typed.trim() && <p>{practice ? 'Any name will do, such as your-shop.example. Nothing has to exist.' : 'Every site has an account here, whether anybody has written to it or not. A page on GitHub works too: your-name.github.io.'}</p>}
             {!practice && !live && !typed.trim() && (
               <p>
-                No website at hand? <a href="/practice/collect?for=your-shop.example">Be the owner of one in the practice office</a>.
+                No website at hand? <a href={`/practice/collect?for=${someShop()}`}>Be the owner of one in the practice office</a>.
               </p>
             )}
             {typed.trim() && !name && <p>Keep going. It looks like example.com.</p>}
@@ -287,7 +287,7 @@ export default function Collect() {
         )}
         {now.at === 'proof' && <Proof key={now.c.order.url} c={now.c} why={now.why} onShow={show} onStop={() => (setTyped(now.c.name), void import('../lib/pocket').then((m) => m.pocket.drop(now.c.name)), setNow({ at: 'slip' }))} />}
         {now.at === 'counter' && <Stages stage={now.stage} />}
-        {now.at === 'done' && <Done o={now.o} name={now.name} />}
+        {now.at === 'done' && <Done o={now.o} name={now.name} then={params.get('then')} />}
       </section>
       <aside className="side">
         {now.at === 'counter' && now.papers ? <PapersCard papers={now.papers} /> : now.at === 'done' ? <PapersCard papers={now.o.papers} mark={now.o.record.next ? `Wait ${span(world.wait)}` : 'Accepted'} /> : <Hole name={name} pile={mine} />}
@@ -440,7 +440,7 @@ function Stages({ stage }: { stage: Stage }) {
   );
 }
 
-function Done({ o, name }: { o: Outcome; name: string }) {
+function Done({ o, name, then }: { o: Outcome; name: string; then: string | null }) {
   const see = (
     <a href={o.tx ? seeTx(o.tx) : seeContract(world.counter)} target="_blank" rel="noreferrer">
       See it on Stellar
@@ -467,9 +467,16 @@ function Done({ o, name }: { o: Outcome; name: string }) {
         keeps it. Whatever comes in from now on is yours at once. {see}
       </p>
       <p>{!practice && 'You can delete the file from your website. '}Show papers again within 90 days, or new money can be recalled by its sender.</p>
-      <Link className="label is-red" to={`/collect?for=${name}`} reloadDocument>
-        Open the account
-      </Link>
+      <div className="row">
+        {then === 'invoice' && (
+          <Link className="label is-red" to={`/invoice?do=register&for=${name}`}>
+            Back to the invoice
+          </Link>
+        )}
+        <Link className={`label ${then ? '' : 'is-red'}`} to={`/collect?for=${name}`} reloadDocument>
+          Open the account
+        </Link>
+      </div>
     </>
   );
 }

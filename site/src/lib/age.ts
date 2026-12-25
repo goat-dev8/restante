@@ -1,3 +1,4 @@
+import { SHARED } from './names';
 import { practice } from './world';
 
 /** How old a web address is, from the register that sold it. A shop that is ten days old is worth a second look. */
@@ -5,7 +6,6 @@ export type Age = { since: Date; name: string };
 
 const LIST = 'https://data.iana.org/rdap/dns.json';
 /** Anybody can have a page under these, so the age of the main address says nothing about the page. */
-const SHARED = ['github.io', 'gitlab.io', 'pages.dev', 'workers.dev', 'vercel.app', 'netlify.app', 'onrender.com', 'web.app', 'firebaseapp.com', 'herokuapp.com', 'blogspot.com', 'wordpress.com', 'neocities.org', 'surge.sh', 'fly.dev'];
 export const sharedHost = (name: string) => SHARED.find((s) => name.endsWith(`.${s}`)) ?? null;
 
 type Events = { events?: { eventAction: string; eventDate: string }[] };

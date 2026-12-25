@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ageOf, type Age } from '../lib/age';
 import { valid } from '../lib/names';
 import type { Letter, Site } from '../lib/post';
-import { clock, cut, money, seeAccount, seeContract, world } from '../lib/world';
+import { clock, cut, money, seeAccount, seeContract } from '../lib/world';
 import { inWords } from '../lib/words';
 import { Small } from '../paper/Small';
 import './one.css';
@@ -94,7 +94,7 @@ export default function One() {
             )}
             <details>
               <summary>Is this a trick?</summary>
-              <p>It is fair to ask. The money sits in a public contract, and you can see it there without us.</p>
+              <p>It is fair to ask. The money is in the Stellar account of {name}, and you can see it there without us.</p>
               <ul>
                 <li>You will not be asked for a password, a card or a fee.</li>
                 <li>You prove that you run the site by putting one small file on it, or one line in its name records. You can delete it after.</li>
@@ -102,7 +102,11 @@ export default function One() {
                   You do not have to follow a link. Open <b>{location.host}</b> yourself, choose Collect, and type {name}.
                 </li>
                 <li>
-                  Or read <a href={seeContract(world.counter)} target="_blank" rel="noreferrer">the contract</a> on a site that is not ours.
+                  Or look at{' '}
+                  <a href={seeContract(seen!.site.box)} target="_blank" rel="noreferrer">
+                    the account of {name}
+                  </a>{' '}
+                  on a site that is not ours.
                 </li>
               </ul>
             </details>
