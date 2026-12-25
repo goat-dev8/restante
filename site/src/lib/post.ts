@@ -5,7 +5,8 @@ import { act, ask, boxOf, val } from './stellar';
 import { world } from './world';
 
 export type Record = { name: string; account: string; since: bigint; proved: bigint; turn: number; next: string | null; at: bigint };
-export type Letter = { number: number; from: string; amount: number; at: number; note: string };
+/** `firm` is the day until which the sender promised to leave it, or 0. */
+export type Letter = { number: number; from: string; amount: number; at: number; note: string; firm: number };
 export type Site = { name: string; box: string; record: Record | null; claimed: boolean };
 
 const YEAR = 365 * 86_400;
@@ -21,13 +22,13 @@ export const inBox = (box: string) => ask<bigint>(world.dollar, 'balance', val.w
 /** Letters that are held for a web address, newest last. */
 export async function heldFor(name: string): Promise<Letter[]> {
   const n = await ask<number>(world.counter, 'count', val.text(name));
-  const list = await ask<[number, { from: string; token: string; amount: bigint; at: bigint; note: string }][]>(world.counter, 'held', val.text(name), val.count(Math.max(0, n - 60)), val.count(60));
-  return list.filter(([, l]) => l.token === world.dollar).map(([number, l]) => ({ number, from: l.from, amount: fromUnits(l.amount), at: Number(l.at) * 1000, note: l.note }));
+  const list = await ask<[number, { from: string; token: string; amount: bigint; at: bigint; note: string; firm: bigint }][]>(world.counter, 'held', val.text(name), val.count(Math.max(0, n - 60)), val.count(60));
+  return list.filter(([, l]) => l.token === world.dollar).map(([number, l]) => ({ number, from: l.from, amount: fromUnits(l.amount), at: Number(l.at) * 1000, note: l.note, firm: Number(l.firm) * 1000 }));
 }
 
 /** Sends test dollars to a web address. The number is null when they went straight to the owner. */
-export async function post(key: Keypair, name: string, amount: number, note: string) {
-  const item = val.form({ name: val.text(name), amount: val.amount(toUnits(amount)), note: val.text(note) });
+export async function post(key: Keypair, name: string, amount: number, note: string, firm = 0) {
+  const item = val.form({ name: val.text(name), amount: val.amount(toUnits(amount)), note: val.text(note), firm: val.time(firm) });
   const r = await act<number | undefined | null>(key, world.counter, 'post', val.who(key.publicKey()), val.who(world.dollar), item);
   return { tx: r.tx, number: r.value ?? null };
 }

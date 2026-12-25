@@ -1,20 +1,46 @@
-/** The outside world. Everything here is public, and none of it is a server of ours. */
-export const world = {
-  rpc: 'https://soroban-testnet.stellar.org',
-  horizon: 'https://horizon-testnet.stellar.org',
-  network: 'Test SDF Network ; September 2015',
-  /** Holds the money and hands it over. */
-  counter: (import.meta.env.VITE_COUNTER as string | undefined) ?? 'CALKFYY5HFQJ5VQ2WNPCEBPA6TKKLDSZ4UQFSP4S4HMEW44WYB2YK4PD',
-  /** Reads certificates. */
-  clerk: 'CCQHWYQ6MBI47KM7QQQ7AQGFIG2OB4TB7CWB5FSG5V4C3UCHPPP3NNSD',
-  /** Circle's dollar on the test network. */
-  dollar: 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA',
-  dollarBy: 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
+import deployments from '../deployments.json';
+
+type Contracts = { counter: string; clerk: string; invoice: string };
+const NETWORKS = {
+  testnet: {
+    rpc: 'https://soroban-testnet.stellar.org',
+    horizon: 'https://horizon-testnet.stellar.org',
+    network: 'Test SDF Network ; September 2015',
+    explorer: 'https://stellar.expert/explorer/testnet',
+    /** Circle's dollar. */
+    dollar: 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA',
+    dollarBy: 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
+  },
+  mainnet: {
+    rpc: 'https://mainnet.sorobanrpc.com',
+    horizon: 'https://horizon.stellar.org',
+    network: 'Public Global Stellar Network ; September 2015',
+    explorer: 'https://stellar.expert/explorer/public',
+    dollar: 'CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75',
+    dollarBy: 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN',
+  },
 };
 
-export const seeTx = (id: string) => `https://stellar.expert/explorer/testnet/tx/${id}`;
-export const seeContract = (id: string) => `https://stellar.expert/explorer/testnet/contract/${id}`;
-export const seeAccount = (id: string) => `https://stellar.expert/explorer/testnet/account/${id}`;
+const env = import.meta.env;
+export const live = env.VITE_NETWORK === 'mainnet';
+const name = live ? 'mainnet' : 'testnet';
+const at = (deployments as unknown as Partial<Record<string, Contracts>>)[name];
+if (!at) throw new Error(`There are no contracts on ${name} yet. See docs/MAINNET.md.`);
+
+/** The outside world. Everything here is public, and none of it is a server of ours. */
+export const world = {
+  ...NETWORKS[name],
+  /** Holds the money and says who runs a website. */
+  counter: (env.VITE_COUNTER as string | undefined) ?? at.counter,
+  /** Reads certificates. */
+  clerk: (env.VITE_CLERK as string | undefined) ?? at.clerk,
+  /** Remembers which website sent which invoice. */
+  invoice: (env.VITE_INVOICE as string | undefined) ?? at.invoice,
+};
+
+export const seeTx = (id: string) => `${world.explorer}/tx/${id}`;
+export const seeContract = (id: string) => `${world.explorer}/contract/${id}`;
+export const seeAccount = (id: string) => `${world.explorer}/account/${id}`;
 
 export const cut = (s: string, a = 4, b = 4) => (s.length > a + b + 1 ? `${s.slice(0, a)}…${s.slice(-b)}` : s);
 export const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;

@@ -2,10 +2,13 @@ import { Account, Address, hash, type Keypair, nativeToScVal, Operation, rpc, sc
 
 import { world } from './world';
 
-const server = new rpc.Server(world.rpc);
+export const server = new rpc.Server(world.rpc);
 const NOBODY = StrKey.encodeEd25519PublicKey(new Uint8Array(32) as never);
 
-const REASONS: Record<number, string> = {
+/** Every contract numbers its refusals from one, so the number alone does not say what it means. */
+type Desk = 'counter' | 'invoice' | 'box' | 'dollar';
+const REASONS: Record<Desk, Record<number, string>> = {
+  counter: {
   1: 'This is not a web address that the counter accepts.',
   2: 'The amount must be more than zero.',
   3: 'The note is too long. There is room for 80 letters.',
@@ -16,7 +19,29 @@ const REASONS: Record<number, string> = {
   8: 'The owner of this address is changing. Money is held until that is settled.',
   9: 'This money is not here any more.',
   10: 'The owner has claimed the address, so this money is theirs now.',
-  11: 'The waiting time is not over yet.',
+  11: 'It is too early for that.',
+  12: 'A promise can last a year at most.',
+  },
+  invoice: {
+    1: 'Nobody runs this website here yet. Collect it first.',
+    2: 'The amount must be more than zero.',
+    3: 'The note is too long. There is room for 80 letters.',
+    4: 'You have registered this file before.',
+    5: 'This website has not registered this file.',
+    6: 'This invoice has been paid.',
+    7: 'The website has withdrawn this invoice.',
+    8: 'Too many websites claim this file.',
+  },
+  box: {
+    1: 'Nobody can use this account now. The website is unclaimed, or its owner is changing.',
+    2: 'Only the one who runs the website can use its account.',
+  },
+  dollar: {
+    8: 'There is not enough money in this wallet.',
+    10: 'There is not enough money in this wallet.',
+    11: 'This account may not hold these dollars.',
+    13: 'This account cannot hold these dollars yet. It needs a trustline for USDC.',
+  },
 };
 
 /** Something the network said no to, in words a person can use. */
@@ -28,11 +53,14 @@ export class No extends Error {
 
 export const codeOf = (e: unknown) => (e instanceof No ? e.code : Number(/Error\(Contract, #(\d+)\)/.exec(String((e as Error)?.message ?? e))?.[1] ?? 0));
 
-export function inWords(e: unknown): string {
+/** `desk` is the contract that was asked. */
+export function inWords(e: unknown, desk: Desk = 'counter'): string {
   if (e instanceof No) return e.message;
   const text = String((e as Error)?.message ?? e);
   if (/balance is not sufficient|resulting balance/i.test(text)) return 'There is not enough money in this wallet.';
-  const reason = REASONS[codeOf(e)];
+  // A refusal inside the dollar contract carries that contract's name in the network's report.
+  const inner = text.includes(world.dollar) && /contract:C[A-Z2-7]{55}[^\n]*"failing with contract error"|balance|trustline/i.test(text);
+  const reason = REASONS[inner && desk !== 'dollar' && !REASONS[desk][codeOf(e)] ? 'dollar' : desk][codeOf(e)];
   if (reason) return reason;
   if (/fetch|network|timed? ?out|429|50\d/i.test(text)) return 'The Stellar test network did not answer. Nothing has moved. Please try again.';
   return 'The network refused this. Nothing has moved.';
@@ -42,6 +70,8 @@ export const val = {
   text: (s: string) => nativeToScVal(s, { type: 'string' }),
   amount: (n: bigint) => nativeToScVal(n, { type: 'i128' }),
   count: (n: number) => nativeToScVal(n, { type: 'u32' }),
+  /** A moment, from milliseconds to the seconds of the network. */
+  time: (ms: number) => nativeToScVal(BigInt(Math.floor(ms / 1000)), { type: 'u64' }),
   who: (a: string) => new Address(a).toScVal(),
   bytes: (b: Uint8Array) => nativeToScVal(b, { type: 'bytes' }),
   list: (l: xdr.ScVal[]) => xdr.ScVal.scvVec(l),

@@ -11,7 +11,8 @@
     "dev": "vite --port 4300",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4301",
-    "test": "vitest run"
+    "test": "vitest run",
+    "deploy": "node tools/deploy.mjs"
   },
   "dependencies": {
     "@fontsource-variable/sofia-sans": "5.3.1",
