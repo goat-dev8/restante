@@ -16,7 +16,9 @@ use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype,
     crypto::Hash,
     token::TokenClient,
-    vec, Address, Env, MuxedAddress, String, Vec,
+    vec,
+    xdr::ToXdr,
+    Address, Env, MuxedAddress, String, Vec,
 };
 
 #[cfg(test)]
@@ -36,6 +38,8 @@ pub enum Error {
     TooLate = 4,
     /// The sender promised to leave it until later.
     TooEarly = 5,
+    /// This sender has used this mark here before.
+    Taken = 6,
 }
 
 /// Who answers for this account, and until when.
@@ -57,6 +61,12 @@ pub struct Letter {
     pub at: u64,
     /// The sender promised not to recall it before this time. Zero is no promise.
     pub firm: u64,
+    /// How often this account had been given to somebody when the letter came. If it was given since, the letter is theirs.
+    pub round: u32,
+    /// The letter that came before this one, so that all of them can be found without counting them.
+    pub prev: Option<u64>,
+    /// The sender has recalled it.
+    pub back: bool,
 }
 
 /// Everything about this account in one answer.
@@ -66,10 +76,11 @@ pub struct State {
     pub name: String,
     /// The one who answers for it now.
     pub keeper: Option<Address>,
-    /// How many letters were ever posted here while it had no keeper.
+    /// How many letters were ever posted here while it had no keeper, and the number of the last one.
     pub letters: u32,
-    /// Letters with a lower number belong to the website.
-    pub done: u32,
+    pub last: Option<u64>,
+    /// How often it was given to somebody. Letters from an earlier round belong to the website.
+    pub round: u32,
 }
 
 #[contracttype]
@@ -78,8 +89,9 @@ enum Key {
     Name,
     Keeper,
     Letters,
-    Done,
-    Letter(u32),
+    Last,
+    Round,
+    Letter(u64),
 }
 
 /// The account went to a keeper, with all that is in it.
@@ -99,7 +111,7 @@ pub struct Locked {}
 pub struct Recalled {
     #[topic]
     pub to: Address,
-    pub number: u32,
+    pub number: u64,
     pub token: Address,
     pub amount: i128,
 }
@@ -120,7 +132,7 @@ impl Pobox {
         only_counter(&env);
         let store = env.storage().instance();
         store.set(&Key::Keeper, &Keeper { account: keeper.clone(), until });
-        store.set(&Key::Done, &number(&env, Key::Letters));
+        store.set(&Key::Round, &(count(&env, Key::Round) + 1));
         Given { keeper, until }.publish(&env);
     }
 
@@ -133,33 +145,59 @@ impl Pobox {
 
     /// The counter says who sent the money that has just come in. While somebody keeps the account it belongs to them, and
     /// there is nothing to remember. Otherwise this returns the number of the letter.
-    pub fn note(env: Env, from: Address, token: Address, amount: i128, note: String, firm: u64) -> Option<u32> {
+    ///
+    /// The number follows from the sender and from `mark`, and not from how many letters there are. A transaction has to
+    /// say in advance what it will write. If letters were counted, of all the people who pay a busy website in the same
+    /// few seconds only the first would get through.
+    pub fn note(
+        env: Env,
+        from: Address,
+        token: Address,
+        amount: i128,
+        note: String,
+        firm: u64,
+        mark: u64,
+    ) -> Result<Option<u64>, Error> {
         only_counter(&env);
         if keeper(&env).is_ok() {
-            return None;
+            return Ok(None);
         }
-        let n = number(&env, Key::Letters);
+        let n = Self::number(env.clone(), from.clone(), mark);
         let slot = Key::Letter(n);
-        let at = env.ledger().timestamp();
-        env.storage().persistent().set(&slot, &Letter { from, token, amount, note, at, firm });
-        env.storage().persistent().extend_ttl(&slot, KEEP, KEEP);
-        env.storage().instance().set(&Key::Letters, &(n + 1));
-        Some(n)
+        let (own, shared) = (env.storage().persistent(), env.storage().instance());
+        if own.has(&slot) {
+            return Err(Error::Taken);
+        }
+        let prev = shared.get(&Key::Last);
+        let (at, round) = (env.ledger().timestamp(), count(&env, Key::Round));
+        own.set(&slot, &Letter { from, token, amount, note, at, firm, round, prev, back: false });
+        own.extend_ttl(&slot, KEEP, KEEP);
+        shared.set(&Key::Last, &n);
+        shared.set(&Key::Letters, &(count(&env, Key::Letters) + 1));
+        Ok(Some(n))
+    }
+
+    /// The number that a letter of this sender with this mark has. It is known before the letter is posted.
+    pub fn number(env: Env, from: Address, mark: u64) -> u64 {
+        let mut text = from.to_xdr(&env);
+        text.extend_from_array(&mark.to_be_bytes());
+        let [a, b, c, d, e, f, g, h, ..] = env.crypto().sha256(&text).to_array();
+        u64::from_be_bytes([a, b, c, d, e, f, g, h])
     }
 
     /// Gives a letter back to its sender, as long as nobody has proved the website since it was posted.
-    pub fn recall(env: Env, letter: u32) -> Result<(), Error> {
+    pub fn recall(env: Env, letter: u64) -> Result<(), Error> {
         let slot = Key::Letter(letter);
-        let l: Letter = env.storage().persistent().get(&slot).ok_or(Error::NoLetter)?;
+        let l: Letter = env.storage().persistent().get(&slot).filter(|l: &Letter| !l.back).ok_or(Error::NoLetter)?;
         l.from.require_auth();
-        if letter < number(&env, Key::Done) {
+        if l.round < count(&env, Key::Round) {
             return Err(Error::TooLate);
         }
         if env.ledger().timestamp() < l.firm {
             return Err(Error::TooEarly);
         }
-        // Forgotten first, so that nothing the token does can recall it twice.
-        env.storage().persistent().remove(&slot);
+        // Written down first, so that nothing the token does can recall it twice.
+        env.storage().persistent().set(&slot, &Letter { back: true, ..l.clone() });
         TokenClient::new(&env, &l.token).transfer(&env.current_contract_address(), &l.from, &l.amount);
         Recalled { to: l.from, number: letter, token: l.token, amount: l.amount }.publish(&env);
         Ok(())
@@ -173,13 +211,15 @@ impl Pobox {
         Ok(())
     }
 
-    /// Letters from number `start` on, looking at no more than `most` numbers.
-    pub fn letters(env: Env, start: u32, most: u32) -> Vec<(u32, Letter)> {
+    /// No more than `most` letters, the newest first, also those that were recalled. It begins with number `start`, or
+    /// with the last one. To go on, ask again with the `prev` of the oldest.
+    pub fn letters(env: Env, start: Option<u64>, most: u32) -> Vec<(u64, Letter)> {
         let mut list = Vec::new(&env);
-        for n in start..number(&env, Key::Letters).min(start.saturating_add(most)) {
-            if let Some(l) = env.storage().persistent().get(&Key::Letter(n)) {
-                list.push_back((n, l));
-            }
+        let mut next = start.or_else(|| env.storage().instance().get(&Key::Last));
+        while let Some(n) = next.filter(|_| list.len() < most) {
+            let Some(l) = env.storage().persistent().get::<_, Letter>(&Key::Letter(n)) else { break };
+            next = l.prev;
+            list.push_back((n, l));
         }
         list
     }
@@ -188,8 +228,9 @@ impl Pobox {
         State {
             name: env.storage().instance().get(&Key::Name).unwrap(),
             keeper: keeper(&env).ok(),
-            letters: number(&env, Key::Letters),
-            done: number(&env, Key::Done),
+            letters: count(&env, Key::Letters),
+            last: env.storage().instance().get(&Key::Last),
+            round: count(&env, Key::Round),
         }
     }
 }
@@ -219,7 +260,7 @@ fn keeper(env: &Env) -> Result<Address, Error> {
     Ok(k.account)
 }
 
-fn number(env: &Env, key: Key) -> u32 {
+fn count(env: &Env, key: Key) -> u32 {
     env.storage().instance().get(&key).unwrap_or(0)
 }
 

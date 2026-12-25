@@ -76,5 +76,6 @@ pub trait Pobox {
     /// Nobody can use the account until it is given again.
     fn lock(env: Env);
     /// Remembers who sent money while nobody kept the account, so that they can recall it.
-    fn note(env: Env, from: Address, token: Address, amount: i128, note: String, firm: u64) -> Option<u32>;
+    /// `mark` makes the number of the letter, together with the sender.
+    fn note(env: Env, from: Address, token: Address, amount: i128, note: String, firm: u64, mark: u64) -> Option<u64>;
 }

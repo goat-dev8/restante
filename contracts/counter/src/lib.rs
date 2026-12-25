@@ -112,6 +112,9 @@ pub struct Item {
     pub note: String,
     /// Until when the sender promises not to recall it, in seconds since 1970. Zero is no promise.
     pub firm: u64,
+    /// Any number that this sender has not used for this website before. The number of the letter is made from it, so the
+    /// sender knows that number before the letter is posted.
+    pub mark: u64,
 }
 
 #[contracttype]
@@ -132,7 +135,7 @@ pub struct Posted {
     #[topic]
     pub from: Address,
     pub name: String,
-    pub number: Option<u32>,
+    pub number: Option<u64>,
     pub token: Address,
     pub amount: i128,
     pub note: String,
@@ -205,14 +208,14 @@ impl Counter {
 
     /// Puts money into the account of a website. Returns the number of the letter, by which `from` can recall it, or
     /// nothing if the website has a keeper and the money is theirs already.
-    pub fn post(env: Env, from: Address, token: Address, item: Item) -> Result<Option<u32>, Error> {
+    pub fn post(env: Env, from: Address, token: Address, item: Item) -> Result<Option<u64>, Error> {
         from.require_auth();
         stay(&env);
         put(&env, &from, &token, item)
     }
 
     /// The same for a list, with one signature. It is posted whole or not at all.
-    pub fn post_all(env: Env, from: Address, token: Address, list: Vec<Item>) -> Result<Vec<Option<u32>>, Error> {
+    pub fn post_all(env: Env, from: Address, token: Address, list: Vec<Item>) -> Result<Vec<Option<u64>>, Error> {
         from.require_auth();
         stay(&env);
         let mut done = Vec::new(&env);
@@ -375,8 +378,8 @@ impl Counter {
     }
 }
 
-fn put(env: &Env, from: &Address, token: &Address, item: Item) -> Result<Option<u32>, Error> {
-    let Item { name, amount, note, firm } = item;
+fn put(env: &Env, from: &Address, token: &Address, item: Item) -> Result<Option<u64>, Error> {
+    let Item { name, amount, note, firm, mark } = item;
     let site = site(env, &name)?;
     if amount <= 0 {
         return Err(Error::BadAmount);
@@ -395,7 +398,7 @@ fn put(env: &Env, from: &Address, token: &Address, item: Item) -> Result<Option<
     if money.balance(&to) != before + amount {
         return Err(Error::BadToken);
     }
-    let number = PoboxClient::new(env, &to).note(from, token, &amount, &note, &firm);
+    let number = PoboxClient::new(env, &to).note(from, token, &amount, &note, &firm, &mark);
     Posted { site, from: from.clone(), name, number, token: token.clone(), amount, note, firm }.publish(env);
     Ok(number)
 }
