@@ -118,6 +118,21 @@ fn the_edges_of_every_number_are_refused_or_right() {
 }
 
 #[test]
+fn a_signature_has_one_form_of_s() {
+    // s and s + n mean the same to the arithmetic, so a number above the order has to be refused by looking at it.
+    let (d, k, one) = (Scalar::from(7u64), Scalar::from(11u64), Scalar::ONE);
+    let nonce = AffinePoint::from(ProjectivePoint::GENERATOR * k).to_encoded_point(false);
+    let r = <Scalar as Reduce<U384>>::reduce_bytes(nonce.x().unwrap());
+    let e: [u8; 48] = (k * one - r * d).to_repr().into();
+    let t = comb(&point(&(ProjectivePoint::GENERATOR * d))).unwrap();
+    let (r, s): ([u8; 48], [u8; 48]) = (r.to_repr().into(), one.to_repr().into());
+    assert!(says(&t, &e, &r, &s, &s));
+    let mut above = N;
+    above[47] += 1;
+    assert!(!says(&t, &e, &r, &above, &s));
+}
+
+#[test]
 fn a_table_holds_the_sums_it_should() {
     // For the base point too: these bytes decide who gets paid.
     let mut g = [0u8; TABLE];

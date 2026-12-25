@@ -71,6 +71,17 @@ pub fn site_key(n: u8) -> Vec<u8> {
 
 /// A certificate for `subject` (a P-256 or P-384 point) with these extensions, signed by `by`.
 pub fn cert(by: &SigningKey, subject: &[u8], from: u64, until: u64, ext: &[Vec<u8>]) -> Vec<u8> {
+    cert_that_says(SHA384, by, subject, from, until, ext)
+}
+/// The same, but inside it names this algorithm.
+pub fn cert_that_says(
+    inside: &[u8],
+    by: &SigningKey,
+    subject: &[u8],
+    from: u64,
+    until: u64,
+    ext: &[Vec<u8>],
+) -> Vec<u8> {
     let alg = tlv(0x30, &[SHA384]);
     let curve = if subject.len() == 65 { C256 } else { C384 };
     let list = tlv(0x30, &ext.iter().map(|v| v.as_slice()).collect::<Vec<_>>());
@@ -79,7 +90,7 @@ pub fn cert(by: &SigningKey, subject: &[u8], from: u64, until: u64, ext: &[Vec<u
         &[
             &[0xa0, 3, 2, 1, 2],
             &tlv(2, &[&[7]]),
-            &alg,
+            &tlv(0x30, &[inside]),
             &tlv(0x30, &[]),
             &tlv(0x30, &[&date(from), &date(until)]),
             &tlv(0x30, &[]),

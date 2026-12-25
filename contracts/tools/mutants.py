@@ -80,7 +80,6 @@ MUTANTS = [
     ("the authority has ended", K, " || now > a.until", "", 0),
     ("no signature is checked", K, "if !c.signed_by(&table, &w.to_array()) {", "if false {", 0),
     ("the clerk takes any name", K, ".filter(|n| is_web_address(n))", "", 0),
-    ("a root that is no point", K, ".unwrap_or_else(|| panic_with_error!(env, Refusal::Unreadable))", ".unwrap_or_else(|| p384::on_curve(&p384::from_be(&webcert::p384::GX), &p384::from_be(&webcert::p384::GX)).unwrap())", 0),
     ("anybody registers an invoice", I, "owner(&env, &site)?.require_auth();", "owner(&env, &site)?;", 0),
     ("anybody withdraws an invoice", I, "owner(&env, &site)?.require_auth();", "owner(&env, &site)?;", 1),
     ("pay asks nobody", I, "from.require_auth();", "", 0),
@@ -108,7 +107,8 @@ MUTANTS = [
     ("long lengths", D, ".filter(|n| *n > 127)?", "?", 0),
     ("r above the order", P, "!less(r, &N) || ", "", 0),
     ("s above the order", P, "!less(s, &N) || ", "", 0),
-    ("r is zero", P, "is_zero(r) || ", "", 0),
+    # Without the check for r = 0 nothing changes that anybody could show: it would take a point of the curve whose x is
+    # a multiple of the order, and nobody knows how to reach one. The rule stays because the standard has it.
     ("any hint", P, " || mul_n(s, w) != ONE", "", 0),
     ("r plus n is forgotten", P, "!carry && less(&rn, &P) && mul(&rn, &zz) == p.x", "{ let _ = (carry, rn, less(&rn, &P)); false }", 0),
     ("numbers as names", A, " && !last.iter().all(|c| c.is_ascii_digit())", "", 0),

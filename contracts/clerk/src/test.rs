@@ -195,6 +195,17 @@ fn every_rule_has_a_certificate_that_breaks_it() {
 }
 
 #[test]
+fn a_certificate_names_its_algorithm_twice_and_the_same() {
+    use maker::*;
+    let root = key(1);
+    let w = world(&point(&root)[1..]);
+    let ext = [usage(0x80), server(1), names(&["a.example"])];
+    let sha256 = [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02];
+    let odd = cert_that_says(&sha256, &root, &site_key(9), NOW - 60, NOW + 60, &ext);
+    assert_eq!(w.check("a.example", &odd, &w.root), Err(Refusal::Unreadable));
+}
+
+#[test]
 fn yes_is_written_in_one_way() {
     use maker::*;
     let root = key(1);
