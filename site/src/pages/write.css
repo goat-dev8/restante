@@ -289,19 +289,21 @@
   font: 820 28px/0.95 var(--label);
 }
 @media (hover: hover) {
-  .press:not(:disabled):hover svg {
+  .press:not(:disabled, [aria-disabled='true']):hover svg {
     transform: rotate(16deg);
     transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
   }
 }
-.press:active:not(:disabled) {
+.press:active:not(:disabled, [aria-disabled='true']) {
   transform: translateY(8px);
   filter: drop-shadow(0 1px 0 #7d1b04) drop-shadow(0 3px 3px rgb(36 16 38 / 0.3));
 }
-.press:disabled {
+.press:disabled,
+.press[aria-disabled='true'] {
   filter: none;
 }
-.press:disabled svg {
+.press:disabled svg,
+.press[aria-disabled='true'] svg {
   fill: #7b6b7c;
 }
 .press:focus-visible {

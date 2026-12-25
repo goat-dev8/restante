@@ -316,21 +316,11 @@ export default function Collect() {
                         : 'Show my papers'}
                   </summary>
                   {!practice && (
-                    <div className="two" role="tablist" aria-label="Where the certificate comes from">
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={way === 'browser'}
-                        onClick={() => setWay('browser')}
-                      >
+                    <div className="two" role="group" aria-label="Where the certificate comes from">
+                      <button type="button" aria-pressed={way === 'browser'} onClick={() => setWay('browser')}>
                         Make one here
                       </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={way === 'server'}
-                        onClick={() => setWay('server')}
-                      >
+                      <button type="button" aria-pressed={way === 'server'} onClick={() => setWay('server')}>
                         Use the one on my server
                       </button>
                     </div>

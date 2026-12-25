@@ -67,6 +67,7 @@ export function Write() {
   const [round, setRound] = useState(0);
   const [sure, setSure] = useState('');
   const [wallets, setWallets] = useState(false);
+  const [hint, setHint] = useState(false);
   const purse = usePurse();
   const top = useRef<HTMLElement>(null);
   const read = readAddress(d.typed);
@@ -139,7 +140,14 @@ export function Write() {
 
   const send = async (e: FormEvent) => {
     e.preventDefault();
-    if (!ready || locked || (now.at === 'failed' && now.unsure)) return;
+    if (locked || (now.at === 'failed' && now.unsure)) return;
+    if (!ready) {
+      // The button is never silent: it leads to what is missing, and the line below says what that is.
+      if (!name) setHint(true);
+      if (!name || !d.value)
+        top.current?.querySelector<HTMLInputElement>(name ? '.postage__other input' : '.address input')?.focus();
+      return;
+    }
     if (live && !purse.id) return setWallets(true);
     setNow({ at: 'posting', wallet: !purse.id });
     const until = d.firm && !claimed ? Date.now() + PROMISE : 0;
@@ -251,11 +259,12 @@ export function Write() {
             {!claimed && !locked && (
               <label className="promise">
                 <input type="checkbox" checked={d.firm} onChange={(e) => put({ firm: e.target.checked })} />
-                <span>I promise to leave it for 30 days</span>
+                <span>Let them count on it: I cannot take it back for 30 days</span>
               </label>
             )}
             <div className="address__say" role="status">
               <Remark
+                hint={hint}
                 typed={d.typed}
                 read={read}
                 seen={seen}
@@ -284,7 +293,8 @@ export function Write() {
               <button
                 className="press"
                 type="submit"
-                disabled={!ready || locked || (now.at === 'failed' && now.unsure)}
+                disabled={locked || (now.at === 'failed' && now.unsure)}
+                aria-disabled={!ready}
               >
                 <svg viewBox="0 0 160 160" aria-hidden>
                   <defs>

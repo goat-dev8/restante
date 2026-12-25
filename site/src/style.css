@@ -256,7 +256,7 @@ svg {
   color: var(--ink-2);
   font: 700 22px var(--label);
 }
-.two button[aria-selected='true'] {
+.two button[aria-pressed='true'] {
   border-color: var(--red);
   color: var(--ink);
 }

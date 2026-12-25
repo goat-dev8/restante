@@ -39,11 +39,11 @@ export function Box({ box, claimed }: { box: string; claimed: boolean }) {
         })}
       </svg>
       <span>
-        {copied ? 'Copied' : 'The website’s own Stellar account'} <b>{cut(box, 6, 6)}</b>
+        {copied ? 'Copied' : 'Its Stellar account:'} <b>{cut(box, 6, 6)}</b>
         {!claimed && (
           <>
             <br />
-            Sent there by another app, money cannot come back.
+            For other apps. What they send there cannot be taken back.
           </>
         )}
       </span>

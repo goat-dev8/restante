@@ -28,11 +28,11 @@ export default function Invoice() {
   }, []);
   return (
     <main className="desk">
-      <div className="two" role="tablist" aria-label="What do you want to do">
-        <button type="button" role="tab" aria-selected={!mine} onClick={() => setParams({})}>
+      <div className="two" role="group" aria-label="What do you want to do">
+        <button type="button" aria-pressed={!mine} onClick={() => setParams({})}>
           I got an invoice
         </button>
-        <button type="button" role="tab" aria-selected={mine} onClick={() => setParams({ do: 'register' })}>
+        <button type="button" aria-pressed={mine} onClick={() => setParams({ do: 'register' })}>
           I am sending one
         </button>
       </div>

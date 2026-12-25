@@ -7,6 +7,8 @@ import { MOST, type Now, type Seen } from './envelope';
 
 const DAY = 86_400_000;
 type RemarkProps = {
+  /** Somebody has pressed the button before there was an address. */
+  hint: boolean;
   typed: string;
   read: ReturnType<typeof readAddress>;
   seen: Seen | null;
@@ -23,6 +25,7 @@ type RemarkProps = {
 
 /** One answer at a time to: can I pay this, and what will happen? */
 export function Remark({
+  hint,
   typed,
   read,
   seen,
@@ -72,6 +75,7 @@ export function Remark({
   }
   if (now.at === 'returning') return <p>Bringing it back.</p>;
   if (now.at === 'returned') return <p>{money(now.p.amount)} is back in your wallet.</p>;
+  if (!typed.trim() && hint) return <p className="no">Write the address of a website first, such as example.com.</p>;
   if (!typed.trim())
     return (
       <p>
