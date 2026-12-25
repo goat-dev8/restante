@@ -16,6 +16,7 @@ import './many.css';
 
 /** So many letters fit into one signature. A longer round is cut into several. */
 const BAG = 20;
+const letters = (n: number) => (n === 1 ? 'one letter' : `${n} letters`);
 const EXAMPLE = 'website, amount, note\nexample.com, 2.50, Invoice 77\nexample.org, 1, Hosting in December\nexample.net, 0.75, Thank you';
 
 type Look = { known?: Known; claimed?: boolean; asked: true };
@@ -129,19 +130,21 @@ export default function Many() {
     }
     purse.look();
   };
-  const letters = (l: Posted[]) => l.filter((p) => p.number !== null).map((p) => `${p.name}, ${location.origin}${base}/letter/${p.name}/${p.number}`);
+  const links = (l: Posted[]) => l.filter((p) => p.number !== null).map((p) => `${p.name}, ${location.origin}${base}/letter/${p.name}/${p.number}`);
 
   if (now.at === 'done')
     return (
       <main className="desk">
-        <h1>{now.posted.length} letters are posted</h1>
+        <h1>
+          {letters(now.posted.length)} {now.posted.length === 1 ? 'is' : 'are'} posted
+        </h1>
         <p className="desk__lead">
           {money(now.posted.reduce((n, p) => n + p.amount, 0))} in {now.txs.length === 1 ? 'one signature' : `${now.txs.length} signatures`}.{' '}
           {now.posted.filter((p) => p.number === null).length > 0 && `${now.posted.filter((p) => p.number === null).length} went straight to the owner. `}
           The rest is held until somebody calls for it.
         </p>
         <div className="row">
-          <CopyButton className="label is-red" text={letters(now.posted).join('\n')}>
+          <CopyButton className="label is-red" text={links(now.posted).join('\n')}>
             Copy the links for the owners
           </CopyButton>
           <Link className="label" to="/sent">
@@ -193,7 +196,7 @@ export default function Many() {
       </div>
       {now.at === 'failed' && (
         <p className="no" role="alert">
-          {now.posted.length > 0 ? `${now.posted.length} letters are posted, and are under Sent. Then it stopped: ${now.why}` : now.why}
+          {now.posted.length > 0 ? `${letters(now.posted.length)} went out before it stopped. Look under Sent. ${now.why}` : now.why}
         </p>
       )}
       {round.rows.length > 0 && (
@@ -219,13 +222,13 @@ export default function Many() {
             </tbody>
             <tfoot>
               <tr>
-                <td colSpan={3}>{good.length} letters</td>
+                <td colSpan={3}>{letters(good.length)}</td>
                 <td className="num">{money(sum)}</td>
               </tr>
             </tfoot>
           </table>
           <button type="button" className="label is-red" onClick={() => void send()} disabled={now.at === 'post' || waiting || !good.length}>
-            {now.at === 'post' ? (now.done ? `${now.done} of ${now.of} posted` : 'Posting') : waiting ? 'Looking at the websites' : `Post ${good.length} letters`}
+            {now.at === 'post' ? (now.done ? `${now.done} of ${now.of} posted` : 'Posting') : waiting ? 'Looking at the websites' : `Post ${letters(good.length)}`}
           </button>
         </>
       )}

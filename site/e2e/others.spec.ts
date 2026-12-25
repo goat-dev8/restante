@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('a changed invoice was never sent', async ({ page }) => {
   await page.goto('/invoice');
   await page.getByRole('button', { name: /another account/ }).click();
-  await expect(page.getByText('Never sent')).toBeVisible();
+  await expect(page.getByText('Not registered')).toBeVisible();
 });
 
 test('a card pays the website on it and nobody else', async ({ page }) => {
@@ -37,4 +37,41 @@ test('a page that cannot load says so', async ({ page }) => {
   await page.route('**/assets/CardPage*', (r) => r.abort());
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Card' }).click();
   await expect(page.getByRole('heading', { name: 'This page did not arrive.' })).toBeVisible();
+});
+
+test('a late answer about one invoice never stands under another', async ({ page }) => {
+  await page.goto('/invoice');
+  let first = true;
+  await page.route('**/soroban-testnet.stellar.org/**', async (route) => {
+    const late = first;
+    first = false;
+    if (late) await new Promise((r) => setTimeout(r, 5000));
+    return route.continue();
+  });
+  await page.getByRole('button', { name: 'one that is registered' }).click();
+  await page.getByRole('button', { name: /another account/ }).click();
+  await expect(page.getByText('Not registered')).toBeVisible();
+  await page.waitForTimeout(6000);
+  await expect(page.locator('.answer .rubber')).toHaveText('Not registered');
+});
+
+test('a long list that breaks in the middle never pays anybody twice', async ({ page }) => {
+  await page.goto('/practice/many');
+  const run = Date.now().toString(36);
+  await page.getByLabel('or write it here').fill(Array.from({ length: 21 }, (_, i) => `n${i}-${run}.example,0.01`).join('\n'));
+  let sent = 0;
+  await page.route('**/soroban-testnet.stellar.org/**', async (route) => {
+    const body = route.request().postData() ?? '';
+    if (body.includes('"sendTransaction"') && (await page.evaluate(() => localStorage.getItem('restante.practice.posted') ?? '')).includes('"open":')) sent++;
+    // After the first twenty the network does not answer any more.
+    return sent === 1 && body.includes('"getLedgerEntries"') ? route.abort() : route.continue();
+  });
+  await page.getByRole('button', { name: 'Post 21 letters' }).click();
+  await expect(page.getByText('20 letters went out before it stopped')).toBeVisible({ timeout: 90_000 });
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.getByRole('button', { name: 'Post one letter' }).click();
+  await expect(page.getByRole('heading', { name: 'one letter is posted' })).toBeVisible({ timeout: 60_000 });
+  const names = await page.evaluate(() => (JSON.parse(localStorage.getItem('restante.practice.posted')!) as { name: string }[]).map((p) => p.name));
+  expect(new Set(names).size).toBe(21);
+  expect(names).toHaveLength(21);
 });

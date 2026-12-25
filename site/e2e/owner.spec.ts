@@ -1,6 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 
 /** The practice office has the same contracts and an authority that this page plays. So a test can be an owner too. */
+/** An account on the test network that can hold these dollars. */
+const FRIEND = 'GBEPRRC2YALX36UVYQZK2RK2DEV3OXUGMGRU6HDJXY5LPEEY7DOHOSHK';
 const name = () => `shop-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}.example`;
 async function claim(page: Page, site: string, keeper = '') {
   await page.goto(`/practice/collect?for=${site}`);
@@ -25,11 +27,40 @@ test('an owner collects, pays from the account of the website, and sends an invo
 
   await page.goto(`/practice/collect?for=${site}`);
   await expect(page.locator('.own__sum')).toHaveText('$5');
-  await page.getByLabel('Pay from it to').fill('supplier.example');
-  await page.locator('.own__pay').getByLabel('Dollars').fill('2');
-  await page.locator('.own__pay').getByRole('button', { name: 'Pay' }).click();
-  await expect(page.getByText(`${site} paid supplier.example $2.`)).toBeVisible();
+  const pay = async (to: string, says: string) => {
+    await page.getByLabel('Pay from it to').fill(to);
+    await page.locator('.own__pay').getByLabel('Dollars').fill('2');
+    await page.locator('.own__pay').getByRole('button', { name: 'Pay' }).click();
+    await expect(page.getByText(says)).toBeVisible();
+  };
+  // A payment from here cannot come back, so it is as careful as the first page, and more.
+  await pay('nobody-here.example', 'Nobody has shown papers for nobody-here.example');
+  await pay('paypa1.com', 'This is not paypal');
+  await pay('аpple.com', 'letters of another alphabet');
+  await pay(FRIEND, `${site} paid ${FRIEND} $2.`);
   await expect(page.locator('.own__sum')).toHaveText('$3');
+
+  await page.getByRole('link', { name: 'Register an invoice' }).click();
+  await page.getByRole('button', { name: 'Make a sample invoice' }).click();
+  await page.getByRole('button', { name: 'Register it' }).click();
+  await page.getByRole('button', { name: 'Show it with another account number' }).click();
+  await expect(page.getByText('Not registered')).toBeVisible();
+  await page.goBack();
+});
+
+test('an invoice goes the whole way: registered, checked, confirmed by a person, paid', async ({ page }) => {
+  const site = name();
+  await claim(page, site);
+  await expect(page.getByText('Accepted')).toBeVisible();
+  await page.goto(`/practice/invoice?do=register&for=${site}`);
+  await page.getByRole('button', { name: 'Make a sample invoice' }).click();
+  await page.getByRole('button', { name: 'Register it' }).click();
+  await page.getByRole('button', { name: 'Now be the customer' }).click();
+  await expect(page.locator('.answer .rubber')).toHaveText('Registered');
+  await page.getByRole('button', { name: 'Yes, that is them' }).click();
+  await expect(page.locator('.answer .rubber')).toHaveText('Real');
+  await page.getByRole('button', { name: `Pay ${site} $24` }).click();
+  await expect(page.locator('.answer .rubber')).toHaveText('Paid');
 });
 
 test('somebody who takes over a website has to wait, and its owner can object', async ({ page }) => {
