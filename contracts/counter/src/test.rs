@@ -269,7 +269,7 @@ fn nobody_spends_for_somebody_else() {
     assert!(t.own(SHOP).try_recall(&t.n(0)).is_err());
     assert!(t.desk.try_move_to(&name, &t.someone()).is_err());
     assert!(t.desk.try_release(&name).is_err());
-    assert!(t.own("mine.example").try_send(&t.money.address, &t.someone(), &0).is_err());
+    assert!(t.own("mine.example").try_send(&t.money.address, t.someone(), &0).is_err());
     assert_eq!((t.desk.resolve(&name), t.held(SHOP)), (Some(owner), 5));
 }
 
@@ -278,9 +278,9 @@ fn the_right_one_is_asked() {
     let t = office();
     let asked = || t.env.auths().iter().map(|(who, _)| who.clone()).collect::<Vec<_>>();
     t.post(SHOP, 5);
-    assert_eq!(asked(), [t.sender.clone()]);
+    assert_eq!(asked(), std::slice::from_ref(&t.sender));
     t.own(SHOP).recall(&t.n(0));
-    assert_eq!(asked(), [t.sender.clone()]);
+    assert_eq!(asked(), std::slice::from_ref(&t.sender));
     let (first, second) = (t.someone(), t.someone());
     t.claim(SHOP, &first);
     assert_eq!(asked(), [], "a claim is signed by the certificate and by nobody else");
@@ -548,7 +548,7 @@ fn a_proof_lasts_a_quarter() {
     t.later(1);
     assert_eq!((t.desk.resolve(&t.s(SHOP)), t.own(SHOP).state().keeper), (None, None));
     let own = t.own(SHOP);
-    assert_eq!(own.try_send(&t.money.address, &t.someone(), &1), Err(Ok(BoxError::NoKeeper)));
+    assert_eq!(own.try_send(&t.money.address, t.someone(), &1), Err(Ok(BoxError::NoKeeper)));
     // New money can be recalled, and nobody could have spent it in the meantime.
     assert_eq!((t.post(SHOP, 6), t.post(SHOP, 7)), (Some(t.n(1)), Some(t.n(2))));
     own.recall(&t.n(1));

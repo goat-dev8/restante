@@ -104,7 +104,7 @@ fn world() -> World {
 impl World {
     /// The box pays the shop, and these accounts are asked to answer for it.
     fn pays(&self, amount: i128, by: &[&Address]) -> bool {
-        let addr = |a: &Address| -> ScAddress { a.clone().try_into().unwrap() };
+        let addr = |a: &Address| -> ScAddress { a.clone().into() };
         let val = |v: Val| ScVal::try_from_val(&self.env, &v).unwrap();
         let mut by: std::vec::Vec<_> = by.iter().map(|a| addr(a)).collect();
         by.sort();
