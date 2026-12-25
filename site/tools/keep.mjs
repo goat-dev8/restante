@@ -18,6 +18,7 @@ const d = rest.indexOf('--days');
 const [, long] = d < 0 ? [] : rest.splice(d, 2);
 const spend = rest.includes('--spend');
 const sites = rest.filter((r) => !r.startsWith('--'));
+const DOLLAR = { testnet: 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA', mainnet: 'CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75' };
 const LEDGERS = Number(long ?? 120) * 17_280;
 const at = NETWORKS[network] && deployments()[network];
 if (!at || !process.env.SECRET || !(LEDGERS >= 17_280 && LEDGERS <= 180 * 17_280)) {
@@ -33,14 +34,15 @@ const name = (n, ...rest) => xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(n), ...rest])
 const code = (h) => xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: Buffer.from(h, 'hex') }));
 
 const authorities = ['ye1', 'ye2', 'e7'].map((c) => idOf(readFileSync(new URL(`../../contracts/fixtures/${c}.der`, import.meta.url))));
+const offices = network === 'testnet' ? [at, deployments().practice].filter(Boolean) : [at];
 const things = [
-  ...['clerk', 'counter', 'invoice'].map((c) => [c, instance(at[c])]),
+  ...offices.flatMap((o) => ['clerk', 'counter', 'invoice'].map((c) => [o === at ? c : `practice ${c}`, instance(o[c])])),
   ...Object.entries(at.code).map(([c, h]) => [`code of ${c}`, code(h)]),
   ...authorities.map((id) => ['an authority', data(at.clerk, name('Authority', v.bytes(id)))]),
 ];
 for (const s of sites) {
   const box = boxOf(network, at.counter, s);
-  things.push([`${s}, its account`, instance(box)], [`${s}, its keeper`, data(at.counter, name('Record', v.bytes(sha(s))))]);
+  things.push([`${s}, its dollars`, data(DOLLAR[network], name('Balance', v.who(box)))], [`${s}, its account`, instance(box)], [`${s}, its keeper`, data(at.counter, name('Record', v.bytes(sha(s))))]);
 }
 // Only what is there can be kept, and only what has used up some of its time needs it.
 const { entries, latestLedger } = await me.server.getLedgerEntries(...things.map(([, k]) => k));
