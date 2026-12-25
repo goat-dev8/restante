@@ -1,7 +1,7 @@
 import { authorizeEntry, buildWithDelegatesEntry, Operation, rpc, type Transaction, TransactionBuilder, type xdr } from '@stellar/stellar-sdk';
 
 import type { Signer } from './signer';
-import { server, submit } from './stellar';
+import { inTurn, server, submit } from './stellar';
 import { world } from './world';
 
 /**
@@ -10,7 +10,9 @@ import { world } from './world';
  * That account has no key. It asks its keeper, and the keeper's signature is put into the approval as a delegate
  * (CAP-71). `post.ts` has a shorter way for the one thing that every wallet can sign, which is a payment.
  */
-export async function actAs(keeper: Signer, contract: string, fn: string, ...args: xdr.ScVal[]): Promise<string> {
+export const actAs = (keeper: Signer, contract: string, fn: string, ...args: xdr.ScVal[]): Promise<string> => inTurn(keeper, () => act(keeper, contract, fn, args));
+
+async function act(keeper: Signer, contract: string, fn: string, args: xdr.ScVal[]): Promise<string> {
   const build = async (auth?: xdr.SorobanAuthorizationEntry[]) =>
     new TransactionBuilder(await server.getAccount(keeper.id), { fee: '2000000', networkPassphrase: world.network })
       .addOperation(Operation.invokeContractFunction({ contract, function: fn, args, auth }))

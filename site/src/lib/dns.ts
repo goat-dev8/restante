@@ -7,7 +7,8 @@ type Reply = { Status: number; Answer?: { type: number; data: string }[] };
 const SERVICES = ['https://cloudflare-dns.com/dns-query', 'https://dns.google/resolve'];
 
 // Both are asked, and the first good answer counts, so one slow service holds nobody up.
-const ask = (name: string, type: string) =>
+const ask = (name: string, type: string) => once(name, type).catch(() => once(name, type));
+const once = (name: string, type: string) =>
   Promise.any(
     SERVICES.map(async (s): Promise<Reply> => {
       const r = await fetch(`${s}?name=${encodeURIComponent(name)}&type=${type}`, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(7000) });

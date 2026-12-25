@@ -160,14 +160,19 @@ export async function act<T>(who: Signer, contract: string, fn: string, ...args:
 
 /** The same, with a memo on the transaction, for those who tell payments apart by it. */
 export async function actWith<T>(memo: Memo | undefined, who: Signer, contract: string, fn: string, ...args: xdr.ScVal[]): Promise<{ tx: string; value: T }> {
-  return submit<T>(who, (await server.prepareTransaction(call(await server.getAccount(who.id), contract, fn, args, memo))) as Transaction);
+  return inTurn(who, async () => submit<T>(who, (await server.prepareTransaction(call(await server.getAccount(who.id), contract, fn, args, memo))) as Transaction));
 }
 
 /** The same. `told` hears the number of the transaction before it is sent, so that it can be found again whatever happens. */
 export async function actAndTell<T>(who: Signer, told: ((tx: string) => void) | undefined, contract: string, fn: string, ...args: xdr.ScVal[]): Promise<{ tx: string; value: T }> {
-  const t = await server.prepareTransaction(call(await server.getAccount(who.id), contract, fn, args));
-  return submit<T>(who, t as Transaction, told);
+  return inTurn(who, async () => submit<T>(who, (await server.prepareTransaction(call(await server.getAccount(who.id), contract, fn, args))) as Transaction, told));
 }
+
+/**
+ * Transactions of one account are numbered, and two with the same number cannot both arrive. So the tabs of this browser
+ * take turns.
+ */
+export const inTurn = <T>(who: Signer, work: () => Promise<T>): Promise<T> => (globalThis.navigator?.locks ? navigator.locks.request(`restante.send.${who.id}`, work).then((r) => r as T) : work());
 
 /** More than this for one call is not the price of the call, but months of rent that somebody else should have paid. */
 const DEAR = 5;
@@ -190,8 +195,16 @@ export async function submit<T>(who: Signer, t: Transaction, told?: (tx: string)
     const now = await whatBecameOf<T>(tx).catch(() => null);
     if (now?.state === 'done') return { tx, value: now.value };
     if (now?.state === 'failed') throw new No('The network refused this. Nothing has moved.');
+    // Something else with the same number was faster, from another device for example. Then this one can never arrive.
+    if (now && i > 12 && i % 6 === 0 && (await overtaken(t, tx))) throw new No('This wallet did something else at the same moment, so the network did not take this. Nothing has moved.');
   }
   throw new Unsure(tx);
+}
+
+async function overtaken(t: Transaction, tx: string): Promise<boolean> {
+  const a = await server.getAccount(t.source).catch(() => null);
+  // Asked in this order: when the number is used up and the transaction is still unknown, it was not this one.
+  return !!a && BigInt(a.sequenceNumber()) >= BigInt(t.sequence) && (await whatBecameOf(tx).catch(() => null))?.state === 'waiting';
 }
 
 const hexOf = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');

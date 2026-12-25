@@ -2,7 +2,7 @@ import { Address, authorizeEntry, hash, Keypair, Operation, rpc, type Transactio
 
 import { fromUnits, toUnits } from './purse';
 import type { Signer } from './signer';
-import { act, ask, boxOf, No, refusalOf, server, submit, val } from './stellar';
+import { act, ask, boxOf, inTurn, No, refusalOf, server, submit, val } from './stellar';
 import { shelf, world } from './world';
 
 /** `every` in seconds. `proved`: pay only while it is certain who runs the website. */
@@ -31,7 +31,9 @@ const REFUSALS: Record<number, string> = {
 };
 
 /** Makes a card with its rules on it. The key of its holder is made here, and can do nothing but use the card. */
-export async function makeCard(owner: Signer, rules: Rule[]): Promise<Card> {
+export const makeCard = (owner: Signer, rules: Rule[]): Promise<Card> => inTurn(owner, () => make(owner, rules));
+
+async function make(owner: Signer, rules: Rule[]): Promise<Card> {
   const holder = Keypair.random();
   const op = Operation.createCustomContract({
     address: new Address(owner.id),
@@ -59,7 +61,9 @@ export const linesOf = async (card: string): Promise<Line[]> => {
  * Pays with the card. `payer` only sends the transaction and pays its fee, and could be anybody. Whether the money
  * moves is decided by the card itself, on the network, from the signature of its holder.
  */
-export async function useCard(payer: Signer, card: Card, site: string, amount: number): Promise<string> {
+export const useCard = (payer: Signer, card: Card, site: string, amount: number): Promise<string> => inTurn(payer, () => use(payer, card, site, amount));
+
+async function use(payer: Signer, card: Card, site: string, amount: number): Promise<string> {
   const holder = Keypair.fromSecret(card.key);
   const args = [val.who(card.id), val.who(boxOf(site)), val.amount(toUnits(amount))];
   const build = async (auth?: xdr.SorobanAuthorizationEntry[]) =>
