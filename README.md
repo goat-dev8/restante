@@ -4,9 +4,11 @@ Send money to a website, even one that has never heard of you.
 
 For a hundred years you could write to somebody without knowing where they lived. You wrote their name and two words, *poste restante*, and the post office held the letter until they came with their papers. Restante is that counter, for dollars on Stellar. The name on the envelope is a web address, and the papers are the website's own certificate.
 
+**Live on the test network: <https://restante-post.vercel.app>**
+
 ## See it work
 
-Node 22 or newer. No keys, no accounts, no settings.
+Open the live page, or run it yourself with Node 22 or newer. No keys, no accounts, no settings.
 
 ```bash
 cd site

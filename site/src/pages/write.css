@@ -285,7 +285,8 @@
   pointer-events: none;
 }
 .returned .rubber {
-  font-size: clamp(44px, 8.6vw, 128px);
+  font-size: clamp(28px, 8.4vw, 128px);
+  white-space: nowrap;
   opacity: 0.86;
 }
 .lost {
