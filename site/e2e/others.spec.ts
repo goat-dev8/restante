@@ -23,6 +23,13 @@ test('a card pays the website on it and nobody else', async ({ page }) => {
   await pay('evil.example.com', '1', 'Refused', 'not on the card');
   await pay('api.example.com', '4', 'Refused', 'more than is left');
   await pay('example.org', '1', 'Refused', 'Nobody has proved this website');
+  // The owner changes their mind about somebody who was not on it.
+  await pay('goat-dev8.github.io', '1', 'Refused', 'not on the card');
+  await page.locator('summary', { hasText: 'Put another website on it' }).click();
+  await page.getByLabel('Website to add').fill('goat-dev8.github.io');
+  await page.getByRole('button', { name: 'Put it on' }).click();
+  await expect(page.locator('.book').getByText('goat-dev8.github.io')).toBeVisible();
+  await pay('goat-dev8.github.io', '1', 'Paid', '$1 is in the account of goat-dev8.github.io');
 });
 
 test('many websites with one signature', async ({ page }) => {

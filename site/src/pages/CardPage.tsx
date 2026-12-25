@@ -254,6 +254,43 @@ function Given({ onGiven }: { onGiven: (c: Card) => void }) {
   );
 }
 
+/** The owner puts a website on a card that exists, or changes what it may pay there. */
+function Another({ busy, onAdd }: { busy: boolean; onAdd: (r: Rule) => Promise<void> }) {
+  const [site, setSite] = useState('');
+  const [limit, setLimit] = useState('5');
+  const seen = look(site);
+  const add = (e: FormEvent) => {
+    e.preventDefault();
+    void onAdd({ site: seen.name, limit: Number(limit), every: DAY, proved: true }).then(() => setSite(''));
+  };
+  return (
+    <details>
+      <summary>Put another website on it</summary>
+      <form className="use__form" onSubmit={add}>
+        <label className="field">
+          <span>Website to add</span>
+          <input
+            value={site}
+            onChange={(e) => setSite(e.target.value)}
+            placeholder="api.example.com"
+            autoCapitalize="none"
+            spellCheck={false}
+          />
+        </label>
+        <label className="field">
+          <span>Dollars a day there</span>
+          <input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^\d.]/g, ''))} />
+        </label>
+        <button type="submit" className="label" disabled={busy || !seen.name || !(Number(limit) > 0)}>
+          {busy ? 'One moment' : 'Put it on'}
+        </button>
+      </form>
+      {site.trim() && (seen.no || seen.careful) && <p className="no">{seen.no || seen.careful}</p>}
+      <p>A website that is on it already gets the new limit. The card pays it once its owner has shown their papers.</p>
+    </details>
+  );
+}
+
 type Said = { mark: 'Paid' | 'Refused' | 'Not known yet'; text: string; tx?: string };
 
 function Mine({
@@ -371,6 +408,10 @@ function Mine({
             </>
           )}
         </div>
+        <Another
+          busy={!!busy}
+          onAdd={(r) => run('add', async () => (await import('../lib/card')).allow(await purse.open(), card.id, r))}
+        />
         <details>
           <summary>Give it to a program</summary>
           <p>

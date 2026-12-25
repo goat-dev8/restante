@@ -177,6 +177,17 @@ function Answer({ b, file, again }: { b: Bill; file: File_; again: () => void })
   const [tx, setTx] = useState('');
   const [why, setWhy] = useState('');
   const [wallets, setWallets] = useState(false);
+  /** The one who looks at it may be the one who sent it. */
+  const [mine, setMine] = useState(false);
+  useEffect(() => {
+    if (purse.id)
+      void import('../lib/post')
+        .then((m) => m.lookAt(b.site))
+        .then(
+          (s) => setMine(s.keeper === purse.id),
+          () => {},
+        );
+  }, [b.site, purse.id]);
   useEffect(() => void ageOf(b.site).then(setAge, () => {}), [b.site]);
   // Only a person can say whether this name is the one they deal with. Until they have, nothing here says "real".
   const [sure, setSure] = useState(false);
@@ -191,6 +202,18 @@ function Answer({ b, file, again }: { b: Bill; file: File_; again: () => void })
       const { payBill } = await import('../lib/bills');
       setTx((await payBill(await purse.open(b.amount), b.site, file.print)).tx);
       purse.look();
+      again();
+    } catch (e) {
+      setWhy(inWords(e, 'invoice'));
+    }
+    setBusy(false);
+  };
+  const cancel = async () => {
+    setBusy(true);
+    setWhy('');
+    try {
+      const { withdraw } = await import('../lib/bills');
+      await withdraw(await purse.open(), b.site, file.print);
       again();
     } catch (e) {
       setWhy(inWords(e, 'invoice'));
@@ -247,6 +270,15 @@ function Answer({ b, file, again }: { b: Bill; file: File_; again: () => void })
           <button type="button" className="label is-red" onClick={() => void pay()} disabled={busy || short}>
             {busy ? 'Paying' : `Pay ${b.site} ${money(b.amount)}`}
           </button>
+        )}
+        {b.state === 'open' && mine && (
+          <p>
+            You run {b.site}.{' '}
+            <button type="button" className="quiet" onClick={() => void cancel()} disabled={busy}>
+              Take this invoice back
+            </button>
+            , so that nobody can pay it any more.
+          </p>
         )}
         {b.state === 'open' && sure && short && (
           <p>

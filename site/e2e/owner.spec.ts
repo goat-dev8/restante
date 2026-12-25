@@ -61,6 +61,14 @@ test('an invoice goes the whole way: registered, checked, confirmed by a person,
   await expect(page.locator('.answer .rubber')).toHaveText('Real');
   await page.getByRole('button', { name: `Pay ${site} $24` }).click();
   await expect(page.locator('.answer .rubber')).toHaveText('Paid');
+
+  // Another one was a mistake, and its sender takes it back before anybody pays it.
+  await page.goto(`/practice/invoice?do=register&for=${site}`);
+  await page.getByRole('button', { name: 'Make a sample invoice' }).click();
+  await page.getByRole('button', { name: 'Register it' }).click();
+  await page.getByRole('button', { name: 'Now be the customer' }).click();
+  await page.getByRole('button', { name: 'Take this invoice back' }).click();
+  await expect(page.locator('.answer .rubber')).toHaveText('Withdrawn');
 });
 
 test('somebody who takes over a website has to wait, and its owner can object', async ({ page }) => {
