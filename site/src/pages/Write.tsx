@@ -25,7 +25,7 @@ const DAY = 86_400_000;
 /** A sender can promise to leave the money for this long. */
 const PROMISE = 30 * DAY;
 /** Reserved for examples, so they belong to nobody. */
-const GHOSTS = ['your-supplier.example', 'the-choir.example', 'free-fonts.example'];
+const GHOSTS = ['a-tool-you-use.example', 'free-fonts.example', 'the-choir.example'];
 
 /** A name written into the empty line by itself, letter by letter, until somebody starts to write. */
 function useGhost(on: boolean) {
@@ -250,7 +250,7 @@ export function Write() {
                 value={d.note}
                 onValue={(note) => put({ note })}
                 sizes={[34, 15]}
-                ghost="Invoice 1042"
+                ghost="Thank you"
                 maxLength={80}
                 readOnly={locked}
               />
