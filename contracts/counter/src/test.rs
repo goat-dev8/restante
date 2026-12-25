@@ -404,3 +404,85 @@ fn no_order_of_calls_creates_or_loses_money() {
         }
     }
 }
+
+#[test]
+fn a_firm_letter_stays_until_the_day_the_sender_named() {
+    let t = office();
+    let firm = Item { firm: NOW + 30 * 86_400, ..t.item(SHOP, 5) };
+    let number = t.desk.post(&t.sender, &t.money.address, &firm).unwrap();
+    assert_eq!(t.desk.held(&t.s(SHOP), &0, &9).get(0).unwrap().1.firm, NOW + 30 * 86_400);
+    assert_eq!(t.desk.try_recall(&t.s(SHOP), &number), Err(Ok(Error::TooEarly)));
+    t.env.ledger().set_timestamp(NOW + 30 * 86_400);
+    t.desk.recall(&t.s(SHOP), &number);
+    assert_eq!(t.money.balance(&t.sender), 1_000);
+}
+
+#[test]
+fn a_firm_letter_still_goes_to_the_owner_at_once() {
+    let t = office();
+    let owner = t.someone();
+    let number = t.desk.post(&t.sender, &t.money.address, &Item { firm: NOW + 86_400, ..t.item(SHOP, 5) }).unwrap();
+    t.claim(SHOP, &owner).unwrap();
+    assert_eq!(t.desk.hand_over(&t.s(SHOP), &vec![&t.env, number]), 1);
+    assert_eq!(t.money.balance(&owner), 5);
+}
+
+#[test]
+fn a_promise_is_a_year_at_most() {
+    let t = office();
+    let long = |firm| t.desk.try_post(&t.sender, &t.money.address, &Item { firm, ..t.item(SHOP, 5) });
+    assert_eq!(long(NOW + 365 * 86_400 + 1), Err(Ok(Error::TooLong)));
+    assert_eq!(long(u64::MAX), Err(Ok(Error::TooLong)));
+    assert!(long(NOW + 365 * 86_400).is_ok());
+}
+
+#[test]
+fn the_account_of_a_site_goes_with_its_owner() {
+    let t = office();
+    let (first, buyer) = (t.someone(), t.someone());
+    let its = pobox::PoboxClient::new(&t.env, &t.desk.address(&t.s(SHOP)));
+    t.claim(SHOP, &first).unwrap();
+    assert_eq!(its.keeper(), Some(first.clone()));
+    // Somebody else proves the site: nobody uses its account until that is settled.
+    t.claim(SHOP, &buyer).unwrap();
+    assert_eq!(its.keeper(), None);
+    // The first owner proves it again and has it back.
+    t.claim(SHOP, &first).unwrap();
+    assert_eq!(its.keeper(), Some(first.clone()));
+    t.claim(SHOP, &buyer).unwrap();
+    t.env.ledger().set_timestamp(NOW + WAIT);
+    t.desk.settle(&t.s(SHOP));
+    assert_eq!(its.keeper(), Some(buyer.clone()));
+    t.desk.move_to(&t.s(SHOP), &first);
+    assert_eq!(its.keeper(), Some(first));
+}
+
+#[test]
+fn an_old_proof_locks_the_account_of_the_site() {
+    let t = office();
+    let owner = t.someone();
+    t.claim(SHOP, &owner).unwrap();
+    let its = pobox::PoboxClient::new(&t.env, &t.desk.address(&t.s(SHOP)));
+    t.env.ledger().set_timestamp(NOW + 365 * 86_400);
+    assert_eq!(its.keeper(), Some(owner));
+    t.env.ledger().set_timestamp(NOW + 365 * 86_400 + 1);
+    assert_eq!(its.keeper(), None);
+}
+
+#[test]
+fn an_owner_can_give_a_site_back() {
+    let t = office();
+    let (owner, next) = (t.someone(), t.someone());
+    t.claim(SHOP, &owner).unwrap();
+    let old = t.sign(9, SHOP, &owner);
+    t.desk.release(&t.s(SHOP));
+    let its = pobox::PoboxClient::new(&t.env, &t.desk.address(&t.s(SHOP)));
+    assert_eq!((t.desk.resolve(&t.s(SHOP)), its.keeper()), (None, None));
+    // Money is held again, and its sender can recall it again.
+    assert_eq!(t.post(SHOP, 5), Some(0));
+    t.desk.recall(&t.s(SHOP), &0);
+    // The next one does not wait for somebody who has left, and an old signature is worth nothing.
+    assert_ne!(old, t.sign(9, SHOP, &owner));
+    t.claim(SHOP, &next).unwrap();
+    assert_eq!((t.desk.resolve(&t.s(SHOP)), its.keeper()), (Some(next.clone()), Some(next)));
+}
