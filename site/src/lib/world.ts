@@ -54,6 +54,9 @@ export const world = {
   wait: Number(env.VITE_WAIT ?? at.wait),
 };
 
+/** Where the code is, once everybody can see it. */
+export const source = '';
+
 export const seeTx = (id: string) => `${world.explorer}/tx/${id}`;
 export const seeContract = (id: string) => `${world.explorer}/contract/${id}`;
 export const seeAccount = (id: string) => `${world.explorer}/account/${id}`;

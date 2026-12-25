@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 
 import type { Papers } from '../lib/papers';
 import happened from '../happened.json';
-import { seeContract, seeTx, world } from '../lib/world';
+import { live, seeContract, seeTx, source, world } from '../lib/world';
 import './letter.css';
 import { PapersCard } from './Papers';
 
@@ -129,16 +129,22 @@ export function Letter() {
       <Telegram />
       <footer className="letter__end">
         <p>
-          Everything here runs on the Stellar test network with test dollars. It has not been audited. Restante has no connection with Let&rsquo;s Encrypt or with any website named on this page.
+          {live ? 'Everything here runs on the main network of Stellar, with real dollars.' : 'Everything here runs on the Stellar test network with test dollars.'} It has not been audited. Restante has no connection with Let&rsquo;s Encrypt or with any website named on this page.
         </p>
         <nav aria-label="More">
           <Link to="/collect">Collect what is held for you</Link>
+          {!live && <a href="/practice">The practice office</a>}
           <a href={seeContract(world.counter)} target="_blank" rel="noreferrer">
-            The contract that holds the money
+            The contract that takes letters and claims
           </a>
           <a href={seeContract(world.clerk)} target="_blank" rel="noreferrer">
             The contract that reads certificates
           </a>
+          {source && (
+            <a href={source} target="_blank" rel="noreferrer">
+              The code, and a place to ask
+            </a>
+          )}
         </nav>
       </footer>
     </div>
