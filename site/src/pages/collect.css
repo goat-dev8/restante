@@ -51,6 +51,16 @@
 .slip details[open] > *:not(summary) {
   margin-top: 14px;
 }
+.alarm {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 20px 22px 24px;
+  border: 3px solid var(--red);
+}
+.alarm h2 {
+  font: 780 30px/1 var(--label);
+}
 .todo {
   display: grid;
   gap: 16px;

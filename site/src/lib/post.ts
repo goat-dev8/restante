@@ -4,7 +4,7 @@ import { act, actAndTell, ask, boxOf, exists, val } from './stellar';
 import { world } from './world';
 
 /** What the counter knows about a website that was claimed at least once. */
-export type Record = { name: string; keeper: string; since: bigint; proved: bigint; paper: bigint; next: string | null; at: bigint };
+export type Record = { name: string; keeper: string; since: bigint; proved: bigint; paper: bigint; next: string | null; asked: bigint; at: bigint };
 /** `firm` is the day until which the sender promised to leave it, or 0. `theirs` means that it belongs to the website. */
 export type Letter = { number: number; from: string; amount: number; at: number; note: string; firm: number; theirs: boolean };
 export type Site = { name: string; box: string; record: Record | null; keeper: string | null };
@@ -79,6 +79,8 @@ export const wouldClaim = (c: Claim) => ask<Record>(world.counter, 'claim', ...c
 /** Gives the website and its account to another account. */
 export const moveTo = (who: Signer, name: string, to: string) => act<null>(who, world.counter, 'move_to', val.text(name), val.who(to));
 export const release = (who: Signer, name: string) => act<null>(who, world.counter, 'release', val.text(name));
+/** The owner says, with the wallet alone, that somebody else's claim is wrong. That makes the wait four times as long. */
+export const object = (who: Signer, name: string) => act<null>(who, world.counter, 'object', val.text(name));
 export const settle = (who: Signer, name: string) => act<null>(who, world.counter, 'settle', val.text(name));
 
 /** Pays from the account of a website, in a way that every wallet can sign. */

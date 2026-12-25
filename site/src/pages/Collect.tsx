@@ -106,10 +106,10 @@ export default function Collect() {
       setNow(left ? { at: 'proof', c: left, why } : { at: 'slip', why });
     }
   };
-  const settle = async () => {
+  const change = async (what: 'settle' | 'object') => {
     setNow({ at: 'slip', busy: true });
     try {
-      await (await import('../lib/post')).settle(await purse.open(), name);
+      await (await import('../lib/post'))[what](await purse.open(), name);
       await count(name);
       setNow({ at: 'slip' });
     } catch (e) {
@@ -121,6 +121,8 @@ export default function Collect() {
   const r = mine?.site.record;
   const keeper = mine?.site.keeper;
   const own = !!keeper && keeper === purse.id;
+  // While somebody contests a website nobody is certain to run it, and the last keeper is the one who may object.
+  const accused = !!r?.next && r.keeper === purse.id;
   const due = r?.next && Number(r.at) * 1000 <= Date.now();
 
   return (
@@ -155,20 +157,33 @@ export default function Collect() {
                   <p>
                     {keeper ? 'Kept by ' : r.proved ? 'Last kept by ' : 'Given back by '}
                     <a href={seeAccount(r.keeper)} target="_blank" rel="noreferrer">
-                      {own ? 'you' : cut(r.keeper, 5, 5)}
+                      {own || accused ? 'you' : cut(r.keeper, 5, 5)}
                     </a>
                     {keeper && `, until ${clock((Number(r.proved) + 90 * 86_400) * 1000)}`}.
                     {r.next && ` Somebody else has shown papers too, and takes over on ${clock(Number(r.at) * 1000)} unless the owner shows theirs again.`}
                   </p>
                 )}
                 {due && (
-                  <button type="button" className="label is-red" onClick={() => void settle()} disabled={now.busy}>
+                  <button type="button" className="label is-red" onClick={() => void change('settle')} disabled={now.busy}>
                     {now.busy ? 'One moment' : 'The time is over. Hand it to the new owner'}
                   </button>
                 )}
-                {own && <SiteAccount name={name} box={mine.site.box} dollars={mine.dollars} letters={mine.letters} onChange={() => void count(name)} />}
-                <details open={!keeper || other !== '' || !!now.why}>
-                  <summary>{own ? 'Show my papers again' : r ? 'I run this site, and I want to show my papers' : 'Show my papers'}</summary>
+                {accused && !due && (
+                  <div className="alarm" role="alert">
+                    <h2>Was that not you?</h2>
+                    <p>Then somebody else controls {name}, or has for a moment. Win time with your wallet now, repair the website, and show fresh papers below. That ends their claim.</p>
+                    {Number(r.at) - Number(r.asked) > world.wait ? (
+                      <p>You have objected, so there is time until {clock(Number(r.at) * 1000)}.</p>
+                    ) : (
+                      <button type="button" className="label is-red" onClick={() => void change('object')} disabled={now.busy}>
+                        {now.busy ? 'One moment' : 'Object, and wait four weeks'}
+                      </button>
+                    )}
+                  </div>
+                )}
+                {own && <SiteAccount name={name} until={(Number(r!.proved) + 90 * 86_400) * 1000} box={mine.site.box} dollars={mine.dollars} letters={mine.letters} onChange={() => void count(name)} />}
+                <details open={(!keeper && !accused) || other !== '' || !!now.why}>
+                  <summary>{own || accused ? 'Show my papers again' : r ? 'I run this site, and I want to show my papers' : 'Show my papers'}</summary>
                   <div className="two" role="tablist" aria-label="Where the certificate comes from">
                     <button type="button" role="tab" aria-selected={way === 'browser'} onClick={() => setWay('browser')}>
                       Make one here

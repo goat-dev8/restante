@@ -25,6 +25,7 @@ const REASONS: Record<Desk, Record<number, string>> = {
     13: 'This certificate, or a newer one, was shown before. Each works once.',
     14: 'This token did not arrive in full.',
     15: 'A website cannot be kept by its own account.',
+    16: 'You have objected to this change once already. Show fresh papers to end it.',
   },
   clerk: {
     1: 'The certificate cannot be read.',

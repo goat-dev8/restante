@@ -16,8 +16,10 @@ export async function clearUp(): Promise<void> {
           const { open: _, ...rest } = p;
           keep({ ...rest, number: (Array.isArray(now.value) ? now.value[p.index ?? 0] : now.value) ?? null });
         }
-        // A transaction is good for a minute and a half. What has not arrived long after that never will.
-        if (now?.state === 'failed' || (now?.state === 'waiting' && Date.now() - p.at > 300_000)) forget(p);
+        // A transaction is good for a minute and a half. What has not arrived long after that never will. But the network
+        // forgets transactions after a week, and then its silence says nothing.
+        const age = Date.now() - p.at;
+        if (now?.state === 'failed' || (now?.state === 'waiting' && age > 300_000 && age < 5 * 86_400_000)) forget(p);
       }),
   );
 }

@@ -6,10 +6,18 @@ import type { Letter } from '../lib/post';
 import { clock, cut, money, seeContract, seeTx } from '../lib/world';
 import { usePurse } from '../purse';
 
+/** A date for any calendar, two weeks before the papers run out. */
+const reminder = (name: string, until: number) => {
+  const day = (ms: number) => new Date(ms).toISOString().slice(0, 10).replaceAll('-', '');
+  const at = until - 14 * 86_400_000;
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Restante//EN', 'BEGIN:VEVENT', `UID:${name}-${day(until)}@restante`, `DTSTAMP:${day(Date.now())}T000000Z`, `DTSTART;VALUE=DATE:${day(at)}`, `SUMMARY:Show fresh papers for ${name}`, `DESCRIPTION:They run out on ${clock(until)}. ${location.origin}/collect?for=${name}`, 'END:VEVENT', 'END:VCALENDAR'];
+  return `data:text/calendar;charset=utf-8,${encodeURIComponent(lines.join('\r\n'))}`;
+};
+
 type Say = { busy?: string; why?: string; tx?: string; done?: string };
 
 /** What the owner of a website can do with it: it has a Stellar account of its own, and that account can pay. */
-export function SiteAccount({ name, box, dollars, letters, onChange }: { name: string; box: string; dollars: number; letters: Letter[]; onChange: () => void }) {
+export function SiteAccount({ name, until, box, dollars, letters, onChange }: { name: string; until: number; box: string; dollars: number; letters: Letter[]; onChange: () => void }) {
   const purse = usePurse();
   const [to, setTo] = useState('');
   const [amount, setAmount] = useState('');
@@ -96,6 +104,12 @@ export function SiteAccount({ name, box, dollars, letters, onChange }: { name: s
         )}
         {say.why && <p className="no">{say.why}</p>}
       </div>
+      <p>
+        Your papers are good until {clock(until)}. Show fresh ones before that.{' '}
+        <a href={reminder(name, until)} download={`${name}.ics`}>
+          Put it in my calendar
+        </a>
+      </p>
       <details>
         <summary>A button for your website</summary>
         <img src="/badge.svg" alt="" width="180" height="56" />

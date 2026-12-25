@@ -4,6 +4,7 @@ import type { Kind } from '../lib/signer';
 import { cut, live, money, seeAccount } from '../lib/world';
 import { Slip } from '../paper/Slip';
 import { usePurse } from '../purse';
+import { Copy } from './Collect';
 import './wallets.css';
 
 const NAMES: Record<Kind, [string, string]> = {
@@ -17,6 +18,7 @@ export function Wallets({ onClose }: { onClose: () => void }) {
   const purse = usePurse();
   const [busy, setBusy] = useState<Kind | null>(null);
   const [why, setWhy] = useState('');
+  const [key, setKey] = useState('');
   const take = async (k: Kind) => {
     setBusy(k);
     setWhy('');
@@ -58,7 +60,12 @@ export function Wallets({ onClose }: { onClose: () => void }) {
           {why}
         </p>
       )}
-      {purse.kind === 'test' && <p>The key of a test wallet stays in this browser. That is fine for test dollars and not for real ones.</p>}
+      {purse.kind === 'test' && (
+        <>
+          <p>The key of a test wallet stays in this browser. If you clear it, the wallet is gone, and with it every website it keeps.</p>
+          {key ? <Copy text={key}>Key</Copy> : <button type="button" className="label" onClick={() => void import('../lib/purse').then((m) => setKey(m.testKey()))}>Show its key, to keep a copy</button>}
+        </>
+      )}
       {purse.id && (
         <button
           type="button"

@@ -33,6 +33,9 @@ function kept(): Keypair | null {
   }
 }
 
+/** The key of the test wallet, for somebody who wants to keep a copy of it. */
+export const testKey = () => kept()?.secret() ?? '';
+
 export async function dollarsIn(id: string): Promise<number | null> {
   const a = await read(id);
   const line = a?.balances.find(isDollar);
