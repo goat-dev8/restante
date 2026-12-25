@@ -173,11 +173,21 @@ fn a_ninth_website_cannot_make_the_list_longer() {
 fn it_is_paid_to_the_website_whoever_runs_it_then() {
     let d = desk();
     d.issue("shop.example", 240).unwrap();
-    for owner in [Some(Address::generate(&d.env)), None] {
-        d.counter.set(&d.s("shop.example"), &owner);
-    }
+    // While nobody is certain to run it, the payer could neither recall the money nor know who gets it.
+    d.counter.set(&d.s("shop.example"), &None);
+    assert_eq!(d.pay("shop.example"), Err(Error::Unclaimed));
+    d.counter.set(&d.s("shop.example"), &Some(Address::generate(&d.env)));
     d.pay("shop.example").unwrap();
     assert_eq!(d.money.balance(&d.account), 240);
+}
+
+#[test]
+fn a_website_with_a_very_long_name_sends_invoices_too() {
+    let d = desk();
+    let long = std::format!("{0}.{0}.{0}.example", "a".repeat(60));
+    d.counter.set(&d.s(&long), &Some(Address::generate(&d.env)));
+    d.issue(&long, 240).unwrap();
+    assert_eq!(d.bills.look(&d.file).get(0).unwrap().site, d.s(&long));
 }
 
 #[test]

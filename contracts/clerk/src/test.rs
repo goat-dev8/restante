@@ -250,6 +250,39 @@ fn an_authority_that_is_renewed_lives_longer() {
     assert!(w.check("a.example", &maker::site(&middle, "a.example"), &m).is_ok());
 }
 
+/// Two certificates do not add up to more than one of them allows.
+#[test]
+fn the_certificate_that_lasts_longest_says_what_an_authority_may() {
+    use maker::*;
+    let may = |n: u8, until: u64| {
+        let v = tlv(0x30, &[&tlv(1, &[&[0xff]]), &tlv(2, &[&[n]])]);
+        cert(&key(1), &point(&key(2)), NOW - 60, until, &[usage(0x86), ext(&[0x55, 0x1d, 0x13], true, &v)])
+    };
+    let below = authority(&key(2), &key(3), NOW + 9000);
+    let w = world(&point(&key(1))[1..]);
+    let m = w.learn(&may(1, NOW + 100), &w.root).unwrap();
+    assert!(w.learn(&below, &m).is_ok());
+    w.learn(&may(0, NOW + 5000), &w.root).unwrap();
+    assert_eq!(w.learn(&below, &m), Err(Refusal::NotAnAuthority));
+    w.learn(&may(1, NOW + 100), &w.root).unwrap();
+    assert_eq!(w.learn(&below, &m), Err(Refusal::NotAnAuthority));
+}
+
+/// Nobody can add a root later. So whoever wants to know what a clerk trusts only has to look at its first day.
+#[test]
+fn the_roots_are_announced_when_the_clerk_is_made() {
+    use soroban_sdk::{testutils::Events, Event};
+    let env = Env::default();
+    env.ledger().set_timestamp(NOW);
+    env.cost_estimate().budget().reset_unlimited();
+    let point = maker::point(&maker::key(1));
+    let root = Root { key: BytesN::from_array(&env, point[1..].try_into().unwrap()), until: NOW + 9 };
+    let clerk = env.register(Clerk, (soroban_sdk::vec![&env, root],));
+    let own = id(&env, &point[1..]);
+    let said = crate::Learned { id: own.clone(), by: own, until: NOW + 9 };
+    assert_eq!(env.events().all(), std::vec![said.to_xdr(&env, &clerk)]);
+}
+
 #[test]
 fn an_authority_makes_no_more_authorities_than_it_may() {
     use maker::*;

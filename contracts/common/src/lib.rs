@@ -72,7 +72,7 @@ pub trait Counter {
 /// The account of one website. Only the counter can call these three.
 #[contractclient(name = "PoboxClient")]
 pub trait Pobox {
-    /// Gives the account to somebody until a certain time. Everything in it is theirs now.
+    /// Gives the account to somebody until a certain time. If that is not over yet, everything in it is theirs now.
     fn give(env: Env, keeper: Address, until: u64);
     /// Nobody can use the account until it is given again.
     fn lock(env: Env);

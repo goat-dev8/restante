@@ -22,9 +22,8 @@ panic = "abort"
 codegen-units = 1
 lto = true
 
-# Storage is rented by the byte and a claim is far below the limit of the network, so what is large is made small.
-[profile.release.package.webcert]
-opt-level = "z"
+# Storage is rented by the byte, so what runs once is made small. The arithmetic of the signature check stays fast: made
+# small, it would need 364 of the 400 million instructions that the network allows, and like this it needs 140.
 [profile.release.package.clerk]
 opt-level = "z"
 

@@ -12,7 +12,7 @@ use soroban_sdk::{
         SorobanAuthorizationEntry, SorobanAuthorizedFunction, SorobanAuthorizedInvocation, SorobanCredentials,
         SorobanDelegateSignature, StringM, VecM,
     },
-    Address, Env, String, TryFromVal, Val, Vec,
+    Address, Env, IntoVal, String, TryFromVal, Val, Vec,
 };
 
 /// A wallet that says yes to everything it is asked.
@@ -104,6 +104,13 @@ fn world() -> World {
 impl World {
     /// The box pays the shop, and these accounts are asked to answer for it.
     fn pays(&self, amount: i128, by: &[&Address]) -> bool {
+        self.asks("transfer", std::vec![amount.into_val(&self.env)], by, None);
+        self.money.try_transfer(&self.pobox, &self.shop, &amount).is_ok()
+    }
+
+    /// These accounts approve that the box calls the token like this, with the shop as the other side. If `inner` is given,
+    /// a call of that name stands inside of the first one.
+    fn asks(&self, name: &str, more: std::vec::Vec<Val>, by: &[&Address], inner: Option<&str>) {
         let addr = |a: &Address| -> ScAddress { a.clone().into() };
         let val = |v: Val| ScVal::try_from_val(&self.env, &v).unwrap();
         let mut by: std::vec::Vec<_> = by.iter().map(|a| addr(a)).collect();
@@ -116,12 +123,16 @@ impl World {
                 nested_delegates: VecM::default(),
             })
             .collect();
-        use soroban_sdk::IntoVal;
-        let args = std::vec![
-            val(self.pobox.into_val(&self.env)),
-            val(self.shop.into_val(&self.env)),
-            val(amount.into_val(&self.env)),
-        ];
+        let args: std::vec::Vec<_> =
+            [self.pobox.into_val(&self.env), self.shop.into_val(&self.env)].into_iter().chain(more).map(val).collect();
+        let call = |name: &str, inner: std::vec::Vec<SorobanAuthorizedInvocation>| SorobanAuthorizedInvocation {
+            function: SorobanAuthorizedFunction::ContractFn(InvokeContractArgs {
+                contract_address: addr(&self.money.address),
+                function_name: StringM::try_from(name).unwrap().into(),
+                args: args.clone().try_into().unwrap(),
+            }),
+            sub_invocations: inner.try_into().unwrap(),
+        };
         self.env.set_auths(&[SorobanAuthorizationEntry {
             credentials: SorobanCredentials::AddressWithDelegates(SorobanAddressCredentialsWithDelegates {
                 address_credentials: SorobanAddressCredentials {
@@ -132,16 +143,8 @@ impl World {
                 },
                 delegates: delegates.try_into().unwrap(),
             }),
-            root_invocation: SorobanAuthorizedInvocation {
-                function: SorobanAuthorizedFunction::ContractFn(InvokeContractArgs {
-                    contract_address: addr(&self.money.address),
-                    function_name: StringM::try_from("transfer").unwrap().into(),
-                    args: args.try_into().unwrap(),
-                }),
-                sub_invocations: VecM::default(),
-            },
+            root_invocation: call(name, inner.map(|n| call(n, std::vec![])).into_iter().collect()),
         }]);
-        self.money.try_transfer(&self.pobox, &self.shop, &amount).is_ok()
     }
 }
 
@@ -151,6 +154,63 @@ fn the_keeper_spends_from_the_account_of_the_website() {
     w.counter.give(&w.pobox, &w.owner, &2_000);
     assert!(w.pays(30, &[&w.owner]));
     assert_eq!((w.money.balance(&w.pobox), w.money.balance(&w.shop)), (70, 30));
+}
+
+/// An allowance is kept by the token and not by the account. It would let a former keeper take money from the next one, or
+/// letters that their senders can still recall.
+#[test]
+fn it_gives_nobody_an_allowance() {
+    let w = world();
+    w.counter.give(&w.pobox, &w.owner, &2_000);
+    let until = || std::vec![5i128.into_val(&w.env), 99u32.into_val(&w.env)];
+    w.asks("approve", until(), &[&w.owner], None);
+    assert!(w.money.try_approve(&w.pobox, &w.shop, &5, &99).is_err());
+    assert_eq!(w.money.allowance(&w.pobox, &w.shop), 0);
+    // It cannot be hidden inside of another call either.
+    w.asks("transfer", std::vec![5i128.into_val(&w.env)], &[&w.owner], Some("approve"));
+    assert!(w.money.try_transfer(&w.pobox, &w.shop, &5).is_err());
+    w.asks("transfer", std::vec![5i128.into_val(&w.env)], &[&w.owner], Some("transfer"));
+    assert!(w.money.try_transfer(&w.pobox, &w.shop, &5).is_ok());
+}
+
+/// Nobody can be sure that proofs can be had for ever. What was the keeper's is not locked in when theirs runs out.
+#[test]
+fn the_last_keeper_can_take_out_what_is_theirs_after_the_proof_has_run_out() {
+    let w = world();
+    let (pobox, from) = (PoboxClient::new(&w.env, &w.pobox), Address::generate(&w.env));
+    let note = |n: i128| w.counter.note(&w.pobox, &from, &w.money.address, &n);
+    note(90);
+    w.counter.give(&w.pobox, &w.owner, &2_000);
+    w.env.ledger().set_timestamp(2_001);
+    // 40 of the 100 came after that, in two letters.
+    let (a, b) = (note(30).unwrap(), note(10).unwrap());
+    assert!(pobox.try_send(&w.money.address, &w.shop, &1).is_err(), "nobody signed");
+    w.env.mock_all_auths();
+    let send = |n: i128| pobox.try_send(&w.money.address, &w.shop, &n).map(|_| ()).map_err(|e| e.unwrap());
+    assert_eq!(send(61), Err(Error::Held));
+    assert_eq!(send(i128::MAX), Err(Error::Held));
+    assert_eq!(send(60), Ok(()));
+    assert_eq!(send(1), Err(Error::Held));
+    pobox.recall(&a);
+    assert_eq!(send(1), Err(Error::Held));
+    pobox.recall(&b);
+    assert_eq!((w.money.balance(&from), w.money.balance(&w.pobox)), (40, 0));
+    // A new proof makes the letters theirs, and somebody else's claim ends it.
+    note(5);
+    w.counter.lock(&w.pobox);
+    assert_eq!(send(0), Err(Error::NoKeeper));
+}
+
+#[test]
+fn an_old_proof_does_not_make_letters_final() {
+    let w = world();
+    let (pobox, from) = (PoboxClient::new(&w.env, &w.pobox), Address::generate(&w.env));
+    let n = w.counter.note(&w.pobox, &from, &w.money.address, &40).unwrap();
+    w.counter.give(&w.pobox, &w.owner, &999);
+    w.env.mock_all_auths();
+    assert_eq!(pobox.try_send(&w.money.address, &w.shop, &61), Err(Ok(Error::Held)));
+    pobox.recall(&n);
+    assert_eq!(w.money.balance(&from), 40);
 }
 
 #[test]

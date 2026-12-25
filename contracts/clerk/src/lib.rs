@@ -55,7 +55,9 @@ pub struct Clerk;
 impl Clerk {
     pub fn __constructor(env: Env, roots: Vec<Root>) {
         for root in roots {
-            keep(&env, &root.key.to_array(), root.until, None);
+            let (id, until) = keep(&env, &root.key.to_array(), root.until, None);
+            // A root vouches for itself. This is the only time that somebody could add one, so it is said aloud.
+            Learned { id: id.clone(), by: id, until }.publish(&env);
         }
     }
 
@@ -136,11 +138,13 @@ fn find(env: &Env, id: &BytesN<32>) -> Option<Authority> {
     env.storage().persistent().get(&Key::Authority(id.clone()))
 }
 
-/// Remembers an authority. What was known before only ever gets longer and wider, never shorter.
+/// Remembers an authority. A certificate that lasts longer takes the place of the one before, with all that it says. One
+/// that ends sooner changes nothing.
 fn keep(env: &Env, key: &[u8; 96], until: u64, below: Option<u32>) -> (BytesN<32>, u64) {
     let id: BytesN<32> = env.crypto().sha256(&Bytes::from_slice(env, key)).into();
     let next = match find(env, &id) {
-        Some(a) => Authority { until: a.until.max(until), below: a.below.zip(below).map(|(a, b)| a.max(b)), ..a },
+        Some(a) if until > a.until => Authority { until, below, ..a },
+        Some(a) => a,
         None => {
             let point = p384::on_curve(&p384::from_be(&key[..48]), &p384::from_be(&key[48..]))
                 .unwrap_or_else(|| panic_with_error!(env, Refusal::Unreadable));

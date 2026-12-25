@@ -525,6 +525,49 @@ fn a_keeper_whose_website_was_stolen_can_object_once() {
 }
 
 #[test]
+fn an_objection_holds_whoever_else_the_thief_claims_for() {
+    let t = office();
+    let (owner, one, two, name) = (t.someone(), t.someone(), t.someone(), t.s(SHOP));
+    t.claim(SHOP, &owner);
+    t.claim(SHOP, &one);
+    let promised = t.desk.object(&name);
+    assert_eq!((t.claim(SHOP, &two).at, t.desk.try_object(&name)), (promised, Err(Ok(Error::Objected))));
+    t.later(WAIT);
+    assert_eq!(t.desk.try_settle(&name), Err(Ok(Error::TooEarly)));
+}
+
+#[test]
+fn the_time_to_object_ends_with_the_waiting_time() {
+    let t = office();
+    let name = t.s(SHOP);
+    t.claim(SHOP, &t.someone());
+    t.claim(SHOP, &t.someone());
+    t.later(WAIT - 1);
+    t.desk.object(&name);
+    t.later(3 * WAIT + 1);
+    assert_eq!(t.desk.try_object(&name), Err(Ok(Error::Late)));
+}
+
+/// Neither a keeper of long ago nor a stranger ends the right to recall. Only a proof does.
+#[test]
+fn without_a_good_proof_no_letter_becomes_final() {
+    let t = office();
+    let (old, new, name) = (t.someone(), t.someone(), t.s(SHOP));
+    t.claim(SHOP, &old);
+    t.later(GOOD + 1);
+    let n = t.post(SHOP, 5).unwrap();
+    t.desk.move_to(&name, &new);
+    t.own(SHOP).recall(&n);
+    t.claim(SHOP, &old);
+    t.later(GOOD + 1);
+    let n = t.post(SHOP, 6).unwrap();
+    t.desk.settle(&name);
+    assert_eq!((t.desk.resolve(&name), t.own(SHOP).state().keeper), (None, None));
+    t.own(SHOP).recall(&n);
+    assert_eq!(t.money.balance(&t.sender), 1_000);
+}
+
+#[test]
 fn a_former_owner_cannot_spoil_the_claim_of_the_new_one() {
     let t = office();
     let (old, new) = (t.someone(), t.someone());
@@ -548,12 +591,13 @@ fn a_proof_lasts_a_quarter() {
     t.later(1);
     assert_eq!((t.desk.resolve(&t.s(SHOP)), t.own(SHOP).state().keeper), (None, None));
     let own = t.own(SHOP);
-    assert_eq!(own.try_send(&t.money.address, t.someone(), &1), Err(Ok(BoxError::NoKeeper)));
-    // New money can be recalled, and nobody could have spent it in the meantime.
+    // New money can be recalled, and nobody can spend it in the meantime. What came before is still the owner's.
     assert_eq!((t.post(SHOP, 6), t.post(SHOP, 7)), (Some(t.n(1)), Some(t.n(2))));
+    assert_eq!(own.try_send(&t.money.address, t.someone(), &2), Err(Ok(BoxError::Held)));
+    own.send(&t.money.address, t.someone(), &1);
     own.recall(&t.n(1));
     t.claim(SHOP, &owner);
-    assert_eq!((own.try_recall(&t.n(2)), t.held(SHOP)), (Err(Ok(BoxError::TooLate)), 8));
+    assert_eq!((own.try_recall(&t.n(2)), t.held(SHOP)), (Err(Ok(BoxError::TooLate)), 7));
 }
 
 #[test]

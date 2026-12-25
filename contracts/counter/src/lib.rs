@@ -34,7 +34,8 @@ const GOOD: u64 = 90 * 24 * HOUR;
 const FIRM: u64 = 365 * 24 * HOUR;
 
 /// Longest wait that makes sense when a website changes hands.
-const LONGEST_WAIT: u64 = 60 * 24 * HOUR;
+/// After an objection it is four times as long, and the new owner's proof must still be good then.
+const LONGEST_WAIT: u64 = 21 * 24 * HOUR;
 
 const NOTE: u32 = 80;
 
@@ -74,6 +75,8 @@ pub enum Error {
     BadKeeper = 15,
     /// The keeper has objected to this change before.
     Objected = 16,
+    /// The waiting time is over. Only new papers help the keeper now.
+    Late = 17,
 }
 
 /// What is known about one web address, once somebody has claimed it.
@@ -281,7 +284,8 @@ impl Counter {
             Some(r) if r.next.as_ref() == Some(&keeper) => Record { paper: paper.from, ..r },
             Some(r) => {
                 let wait: u64 = store.get(&Key::Wait).unwrap();
-                Record { paper: paper.from, next: Some(keeper), asked: now, at: now + wait, ..r }
+                // A date that was given to the keeper never comes earlier, whoever else asks.
+                Record { paper: paper.from, next: Some(keeper), asked: now, at: r.at.max(now + wait), ..r }
             }
         };
         save(&env, &site, &next);
@@ -305,7 +309,7 @@ impl Counter {
         b
     }
 
-    /// The keeper says that the new papers are not theirs, for example because somebody broke into the website. This makes
+    /// Within the waiting time, the keeper says that the new papers are not theirs, for example because somebody broke into the website. This makes
     /// the waiting time four times as long, which should be enough to get the website back. It works once for a change,
     /// so a former owner cannot keep a website for ever.
     pub fn object(env: Env, name: String) -> Result<u64, Error> {
@@ -314,6 +318,9 @@ impl Counter {
         r.keeper.require_auth();
         let wait: u64 = env.storage().instance().get(&Key::Wait).unwrap();
         let next = r.next.clone().ok_or(Error::Nothing)?;
+        if env.ledger().timestamp() >= r.at {
+            return Err(Error::Late);
+        }
         if r.at != r.asked + wait {
             return Err(Error::Objected);
         }

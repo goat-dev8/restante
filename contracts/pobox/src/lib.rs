@@ -2,19 +2,25 @@
 //!
 //! Its address follows from the web address alone, so a website that has never heard of Stellar can be paid today. The
 //! money stays here from the first moment. Whoever proves to the `counter` that they run the website becomes the keeper,
-//! and from then on this is an ordinary account in every way: it can pay, sign and hold whatever any account can.
+//! and from then on this account can pay, sign and hold whatever any account can. There is one exception: it gives
+//! nobody an allowance, because that would outlive the keeper who gave it.
 //!
 //! It has no key of its own. It passes every question on to its keeper. When the website changes hands the account goes
 //! with it, and its address stays.
 //!
 //! While nobody keeps it, a letter still belongs to its sender, who can recall it. Money that was sent here by a plain
 //! transfer cannot be recalled, because a transfer does not say who may.
+//!
+//! A proof runs out after a while. Then the last keeper cannot answer for the website any more, and new letters belong to
+//! their senders again. But what was the keeper's stays the keeper's: `send` still pays out everything except those
+//! letters, until somebody else proves the website. So no money is locked in here if proofs cannot be had any more.
 #![no_std]
 use common::{stay, KEEP};
 use soroban_sdk::{
     auth::{Context, CustomAccountInterface},
     contract, contracterror, contractevent, contractimpl, contracttype,
     crypto::Hash,
+    symbol_short,
     token::TokenClient,
     vec,
     xdr::ToXdr,
@@ -40,6 +46,10 @@ pub enum Error {
     TooEarly = 5,
     /// This sender has used this mark here before.
     Taken = 6,
+    /// An allowance would let somebody take money from here after the website has gone to another owner.
+    NoAllowance = 7,
+    /// The proof has run out, and this money belongs to letters that their senders can still recall.
+    Held = 8,
 }
 
 /// Who answers for this account, and until when.
@@ -92,6 +102,8 @@ enum Key {
     Last,
     Round,
     Letter(u64),
+    /// How much of a token lies here in letters of a round that can still be recalled.
+    Open(u32, Address),
 }
 
 /// The account went to a keeper, with all that is in it.
@@ -127,12 +139,15 @@ impl Pobox {
         store.set(&Key::Name, &name);
     }
 
-    /// The counter gives the account to the one who proved the website. All letters so far are theirs now.
+    /// The counter gives the account to the one who proved the website, until their proof runs out. All letters so far are
+    /// theirs now. If the proof has run out already, the letters stay with their senders.
     pub fn give(env: Env, keeper: Address, until: u64) {
         only_counter(&env);
         let store = env.storage().instance();
         store.set(&Key::Keeper, &Keeper { account: keeper.clone(), until });
-        store.set(&Key::Round, &(count(&env, Key::Round) + 1));
+        if env.ledger().timestamp() <= until {
+            store.set(&Key::Round, &(count(&env, Key::Round) + 1));
+        }
         Given { keeper, until }.publish(&env);
     }
 
@@ -170,6 +185,9 @@ impl Pobox {
         }
         let prev = shared.get(&Key::Last);
         let (at, round) = (env.ledger().timestamp(), count(&env, Key::Round));
+        let open = Key::Open(round, token.clone());
+        own.set(&open, &(held(&env, &open) + amount));
+        own.extend_ttl(&open, KEEP, KEEP);
         own.set(&slot, &Letter { from, token, amount, note, at, firm, round, prev, back: false });
         own.extend_ttl(&slot, KEEP, KEEP);
         shared.set(&Key::Last, &n);
@@ -198,6 +216,8 @@ impl Pobox {
         }
         // Written down first, so that nothing the token does can recall it twice.
         env.storage().persistent().set(&slot, &Letter { back: true, ..l.clone() });
+        let open = Key::Open(l.round, l.token.clone());
+        env.storage().persistent().set(&open, &(held(&env, &open) - l.amount));
         TokenClient::new(&env, &l.token).transfer(&env.current_contract_address(), &l.from, &l.amount);
         Recalled { to: l.from, number: letter, token: l.token, amount: l.amount }.publish(&env);
         Ok(())
@@ -205,9 +225,19 @@ impl Pobox {
 
     /// Pays somebody from this account. The keeper could do the same with a transfer in the name of this account, but not
     /// every wallet can sign for another account yet. `to` may be an account at an exchange, with its number.
+    ///
+    /// The last keeper can use this after the proof has run out too, for what does not belong to open letters.
     pub fn send(env: Env, token: Address, to: MuxedAddress, amount: i128) -> Result<(), Error> {
-        keeper(&env)?.require_auth();
-        TokenClient::new(&env, &token).transfer(&env.current_contract_address(), &to, &amount);
+        let last: Keeper = env.storage().instance().get(&Key::Keeper).ok_or(Error::NoKeeper)?;
+        last.account.require_auth();
+        let (me, money) = (env.current_contract_address(), TokenClient::new(&env, &token));
+        if env.ledger().timestamp() > last.until {
+            let open = held(&env, &Key::Open(count(&env, Key::Round), token));
+            if open > 0 && money.balance(&me) - amount < open {
+                return Err(Error::Held);
+            }
+        }
+        money.transfer(&me, &to, &amount);
         Ok(())
     }
 
@@ -241,8 +271,12 @@ impl CustomAccountInterface for Pobox {
     type Signature = ();
     type Error = Error;
 
-    fn __check_auth(env: Env, _payload: Hash<32>, _signature: (), _contexts: Vec<Context>) -> Result<(), Error> {
+    fn __check_auth(env: Env, _payload: Hash<32>, _signature: (), contexts: Vec<Context>) -> Result<(), Error> {
         let to = keeper(&env)?;
+        // These are all calls that are approved here, also those inside of others.
+        if contexts.iter().any(|c| matches!(c, Context::Contract(c) if c.fn_name == symbol_short!("approve"))) {
+            return Err(Error::NoAllowance);
+        }
         if env.custom_account().get_delegated_signers() != vec![&env, to.clone()] {
             return Err(Error::NotTheKeeper);
         }
@@ -258,6 +292,10 @@ fn keeper(env: &Env) -> Result<Address, Error> {
         return Err(Error::NoKeeper);
     }
     Ok(k.account)
+}
+
+fn held(env: &Env, key: &Key) -> i128 {
+    env.storage().persistent().get(key).unwrap_or(0)
 }
 
 fn count(env: &Env, key: Key) -> u32 {

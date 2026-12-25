@@ -5,8 +5,8 @@
 //! person can read, not a Stellar address of 56 letters.
 //!
 //! This is checked inside the account, at the moment of signing. No app, no server and no bank has to remember it, and a
-//! stolen key is worth what is left of today's limit, at websites the owner chose. A rule can also ask that somebody has
-//! proved the website, which the `counter` contract knows.
+//! stolen key can only pay websites that the owner chose, and no more than the limit in each period until the owner takes
+//! the card back. A rule can also ask that somebody has proved the website, which the `counter` contract knows.
 #![no_std]
 use common::{stay, CounterClient};
 use soroban_sdk::{
@@ -49,7 +49,8 @@ pub struct Rule {
     pub site: String,
     /// At most this much in every period.
     pub limit: i128,
-    /// How long a period is, in seconds. It begins with the first payment after the last one is over.
+    /// How long a period is, in seconds. It begins with the first payment after the last one is over, so around the end of
+    /// one up to twice the limit can go in a short time.
     pub every: u64,
     /// Pay only while it is certain who runs the website.
     pub proved: bool,
@@ -75,7 +76,7 @@ enum Key {
     Spent(Address),
 }
 
-/// The holder paid a website.
+/// The holder has signed for a payment to a website. The payment itself is an event of the token.
 #[contractevent]
 pub struct Used {
     #[topic]

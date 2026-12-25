@@ -19,7 +19,8 @@ mod test;
 
 const NOTE: u32 = 80;
 
-/// How many websites may register the same file. A file belongs to one, but nobody can block it by being first.
+/// How many websites may register the same file. It belongs to one of them, and the others are somebody who has copied it.
+/// Register a file before you send it: whoever knows it first could use up these places.
 const SAME: u32 = 8;
 
 #[contracterror]
@@ -71,8 +72,8 @@ pub struct Invoice {
 #[contracttype]
 enum Key {
     Counter,
-    /// By file and website.
-    Invoice(BytesN<32>, String),
+    /// By file and website. The name can be too long for a key, so its SHA-256 stands here.
+    Invoice(BytesN<32>, BytesN<32>),
     /// The websites that registered a file.
     Sites(BytesN<32>),
 }
@@ -137,7 +138,7 @@ impl Invoices {
             return Err(Error::LongNote);
         }
         let store = env.storage().persistent();
-        let (key, list) = (Key::Invoice(file.clone(), site.clone()), Key::Sites(file.clone()));
+        let (key, list) = (invoice(&env, &file, &site), Key::Sites(file.clone()));
         if store.has(&key) {
             return Err(Error::Twice);
         }
@@ -163,10 +164,12 @@ impl Invoices {
         Ok(())
     }
 
-    /// Pays an invoice. The money goes to the account of the website.
+    /// Pays an invoice. The money goes to the account of the website, and it is the owner's at once. While it is not certain
+    /// who runs the website nobody can pay, because nobody could get the money back.
     pub fn pay(env: Env, from: Address, site: String, file: BytesN<32>) -> Result<(), Error> {
         from.require_auth();
-        let key = Key::Invoice(file.clone(), site.clone());
+        owner(&env, &site)?;
+        let key = invoice(&env, &file, &site);
         let mut it = open(&env, &key)?;
         let to = counter(&env).address(&site);
         it.state = State::Paid(from.clone(), env.ledger().timestamp());
@@ -180,7 +183,7 @@ impl Invoices {
     /// The website takes an unpaid invoice back.
     pub fn withdraw(env: Env, site: String, file: BytesN<32>) -> Result<(), Error> {
         owner(&env, &site)?.require_auth();
-        let key = Key::Invoice(file.clone(), site.clone());
+        let key = invoice(&env, &file, &site);
         let mut it = open(&env, &key)?;
         it.state = State::Withdrawn(env.ledger().timestamp());
         put(&env, &key, &it);
@@ -194,7 +197,7 @@ impl Invoices {
         let sites: Vec<String> = store.get(&Key::Sites(file.clone())).unwrap_or(Vec::new(&env));
         let mut found = Vec::new(&env);
         for site in sites {
-            if let Some(it) = store.get::<_, Invoice>(&Key::Invoice(file.clone(), site)) {
+            if let Some(it) = store.get::<_, Invoice>(&invoice(&env, &file, &site)) {
                 found.push_back(it);
             }
         }
@@ -204,6 +207,10 @@ impl Invoices {
 
 fn counter(env: &Env) -> CounterClient<'_> {
     CounterClient::new(env, &env.storage().instance().get(&Key::Counter).unwrap())
+}
+
+fn invoice(env: &Env, file: &BytesN<32>, site: &String) -> Key {
+    Key::Invoice(file.clone(), env.crypto().sha256(&site.to_bytes()).into())
 }
 
 fn owner(env: &Env, site: &String) -> Result<Address, Error> {
