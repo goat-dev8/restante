@@ -3,6 +3,9 @@
 //
 //   CARD=C… KEY=S… npm run pay -- https://example.com/page
 //
+//   --most 0.25         never pays more than this. Without it, one dollar
+//   --to example.com    the money may go to this website, and not only to the one that is visited
+//
 // The program does not have to be trusted with anything else. If the page wants its money somewhere that is not on the
 // card, or more than is left for today, the card says no by itself. The holder needs no XLM: whoever settles the payment
 // for the page pays the fee.
@@ -17,12 +20,15 @@ import {
   TransactionBuilder,
 } from '@stellar/stellar-sdk';
 
-import { boxOf, deployments, NETWORKS, v } from './lib.mjs';
+import { boxOf, deployments, mustBe, NETWORKS, siteOf, v } from './lib.mjs';
 
-const [url] = process.argv.slice(2);
+const words = process.argv.slice(2);
+const flag = (name) => (words.includes(name) ? words.splice(words.indexOf(name), 2)[1] : undefined);
+const [most, to] = [Number(flag('--most') ?? 1), flag('--to')];
+const [url] = words;
 const { CARD, KEY } = process.env;
-if (!url || !CARD || !KEY) {
-  console.error('Use: CARD=C… KEY=S… npm run pay -- https://a-page-that-asks-for-money');
+if (!url || !CARD || !KEY || !(most > 0)) {
+  console.error('Use: CARD=C… KEY=S… npm run pay -- https://a-page-that-asks-for-money [--most 1] [--to example.com]');
   process.exit(2);
 }
 const CHAINS = { 'stellar:testnet': 'testnet', 'stellar:pubnet': 'mainnet' };
@@ -43,9 +49,16 @@ async function main() {
   if (!want) throw new Error('This page does not take USDC on Stellar.');
   const network = CHAINS[want.network];
   const net = NETWORKS[network];
-  const host = new URL(url).hostname.replace(/^www\./, '');
-  const own = host.includes('.') && boxOf(network, deployments()[network].counter, host) === want.payTo;
-  console.error(`It costs $${Number(want.amount) / 1e7}, to ${own ? `the account of ${host}` : want.payTo}.`);
+  const host = to ? siteOf(to) : new URL(url).hostname;
+  // Any page can ask for money for any other website on the card. Whoever visits this one has not agreed to that.
+  const site = [host, host.replace(/^www\./, '')].find(
+    (h) => h.includes('.') && boxOf(network, deployments()[network].counter, h) === want.payTo,
+  );
+  if (!site)
+    throw new Error(`This page wants the money at ${want.payTo}. That is not the account of ${host}. Not paid.`);
+  const price = Number(want.amount) / 1e7;
+  if (!(price <= most)) throw new Error(`This page wants $${price}, and that is more than $${most}. Not paid.`);
+  console.error(`It costs $${price}, to the account of ${site}.`);
 
   // The transaction comes from nobody. Only the approval inside of it counts, and the card gives that or does not.
   const server = new rpc.Server(net.rpc);
@@ -57,8 +70,11 @@ async function main() {
       .addOperation(Operation.invokeContractFunction({ contract: want.asset, function: 'transfer', args, auth }))
       .setTimeout(want.maxTimeoutSeconds ?? 60)
       .build();
-  const trial = await server.simulateTransaction(build());
+  const plain = build();
+  const trial = await server.simulateTransaction(plain);
   if (rpc.Api.isSimulationError(trial)) throw new Error(`The network refused this: ${trial.error.slice(0, 200)}`);
+  // The holder signs for this payment, and for nothing that a server puts in its place.
+  for (const e of trial.result.auth) mustBe(e, plain.operations[0].func);
   const until = trial.latestLedger + Math.ceil((want.maxTimeoutSeconds ?? 60) / 5);
   const auth = await Promise.all(
     trial.result.auth.map((e) =>
@@ -87,9 +103,12 @@ async function main() {
     },
   });
   const done = unpack(second.headers.get('payment-response'));
+  // The page has the signed payment now, whatever it says about it.
+  const later = `It can still take the money for ${want.maxTimeoutSeconds ?? 60} seconds. Look then at what is left on the card ${CARD}.`;
   if (!second.ok)
     throw new Error(
-      `The page did not accept it: ${second.status} ${done?.errorReason ?? (await second.text()).slice(0, 200)}`,
+      `The page answered ${second.status}: ${done?.errorReason ?? (await second.text()).slice(0, 200)}\n` +
+        (done?.success ? `It took the money all the same, with transaction ${done.transaction}.` : later),
     );
   console.error(`Paid with transaction ${done?.transaction}.`);
   console.log(await second.text());

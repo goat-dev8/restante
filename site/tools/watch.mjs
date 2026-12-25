@@ -1,22 +1,32 @@
 #!/usr/bin/env node
 // Looks after websites, because nobody can look at this page every day. It asks the network about each one and speaks up
 // when something needs a person: somebody else has shown papers, the papers run out soon, or money is waiting.
-// It needs no key and sends nothing to the network. Run it once a day, for example from cron:
+// It needs no key and sends nothing to the network. Run it once a day, for example from cron. It is silent when all is
+// well, and it speaks up as well when it could not find out:
 //
-//   0 9 * * * cd /opt/restante/site && npm run --silent watch -- mainnet example.com || mail -s 'Restante' you@example.com
+//   0 9 * * * cd /opt/restante/site && O=$(npm run --silent watch -- mainnet example.com 2>&1) || echo "$O" | mail -s Restante you@example.com
 //
 //   npm run watch -- testnet example.com other.org     prints, and ends with 1 when something needs a person
 //   WEBHOOK=https://… npm run watch -- …               also posts the same text there as JSON, { "text": "…" }
 import { Keypair } from '@stellar/stellar-sdk';
 
-import { boxOf, DAY, deployments, desk, NETWORKS, v } from './lib.mjs';
+import { boxOf, DAY, deployments, desk, NETWORKS, siteOf, v } from './lib.mjs';
 
-const [network, ...sites] = process.argv.slice(2);
+const [network, ...typed] = process.argv.slice(2);
 const at = network === 'practice' ? deployments().practice : NETWORKS[network] && deployments()[network];
-if (!at || !sites.length) {
+if (!at || !typed.length) {
   console.error('Use: npm run watch -- testnet | mainnet web addresses');
   process.exit(2);
 }
+// A name that is written wrong is a website that nobody watches, so this must not be silent about it.
+const sites = typed.map((name) => {
+  try {
+    return siteOf(name);
+  } catch (e) {
+    console.error(e.message);
+    process.exit(2);
+  }
+});
 const net = network === 'practice' ? 'testnet' : network;
 // Only to ask with. Nobody has to know this key, and it owns nothing.
 const me = desk(net, Keypair.random().secret());

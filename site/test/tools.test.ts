@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { Address, nativeToScVal, xdr } from '@stellar/stellar-sdk';
 import { expect, it } from 'vitest';
 
 import { authority, hint } from '../src/lib/papers';
@@ -27,4 +28,31 @@ it('and on how to read a certificate', async () => {
   expect(Buffer.from(await authority(new Uint8Array(ye1)))).toEqual(tools.idOf(ye1));
   const { readPapers } = await import('../src/lib/papers');
   expect(Number(tools.until(real)) * 1000).toBe(readPapers(new Uint8Array(real)).until.getTime());
+});
+
+it('a web address is read or refused, and never watched under a wrong name', () => {
+  for (const s of ['Example.com', 'https://example.com/', 'example.com/x', 'EXAMPLE.COM'])
+    expect(tools.siteOf(s), s).toBe('example.com');
+  expect(tools.siteOf('bücher.example')).toBe('xn--bcher-kva.example');
+  for (const s of ['', 'localhost', 'exa mple.com', '127.0.0.1', 'example.com.'])
+    expect(() => tools.siteOf(s), s).toThrow();
+});
+it('a program signs only the payment that it wanted', () => {
+  const pay = (dollars: number) => ({
+    type: 'hostFunctionTypeInvokeContract',
+    value: new xdr.InvokeContractArgs({
+      contractAddress: new Address(world.dollar).toScAddress(),
+      functionName: 'transfer' as never,
+      args: [
+        new Address(keeper).toScVal(),
+        new Address(boxOf('a.example')).toScVal(),
+        nativeToScVal(dollars, { type: 'i128' }),
+      ],
+    }),
+  });
+  const wants = (dollars: number) => ({
+    rootInvocation: { function: { type: 'sorobanAuthorizedFunctionTypeContractFn', value: pay(dollars).value } },
+  });
+  expect(() => tools.mustBe(wants(1), pay(1))).not.toThrow();
+  expect(() => tools.mustBe(wants(400), pay(1))).toThrow('Nothing was signed');
 });

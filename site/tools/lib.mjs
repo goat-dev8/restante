@@ -89,6 +89,26 @@ export function desk(network, secret, dry = false) {
   return d;
 }
 
+/** The web address in what somebody has typed, the way the counter writes it. Throws when there is none in it. */
+export function siteOf(typed) {
+  const url = /^[a-z]+:\/\//i.test(typed) ? typed : `https://${typed}`;
+  const host = URL.canParse(url) ? new URL(url).hostname : '';
+  if (host.length > 64 || !/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(host))
+    throw new Error(`${typed} is not a web address.`);
+  return host;
+}
+
+/** Throws when an approval that a server wants is for something other than the call that was asked for. */
+export function mustBe(entry, asked) {
+  const f = entry.rootInvocation.function;
+  if (
+    f.type !== 'sorobanAuthorizedFunctionTypeContractFn' ||
+    asked.type !== 'hostFunctionTypeInvokeContract' ||
+    f.value.toXDR('base64') !== asked.value.toXDR('base64')
+  )
+    throw new Error('The network wanted an approval for something else than this payment. Nothing was signed.');
+}
+
 /** The Stellar address of a web address, worked out from its name. */
 export function boxOf(network, counter, name) {
   const from = new xdr.ContractIdPreimageFromAddress({ address: new Address(counter).toScAddress(), salt: sha(name) });
