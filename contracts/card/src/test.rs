@@ -161,6 +161,7 @@ fn it_does_nothing_but_pay() {
     for what in [
         d.call(&d.money.address, "approve", (me.clone(), api.clone(), 5i128, 9u32).into_val(e)),
         d.call(&d.money.address, "burn", (me.clone(), 5i128).into_val(e)),
+        d.call(&d.money.address, "donate", (me.clone(), api.clone(), 5i128).into_val(e)),
         d.call(&other, "transfer", (me.clone(), api.clone(), 5i128).into_val(e)),
         d.call(&d.money.address, "transfer", (me.clone(), api.clone()).into_val(e)),
         d.call(&d.money.address, "transfer", (me.clone(), 7u32, 5i128).into_val(e)),
