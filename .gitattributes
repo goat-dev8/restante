@@ -5,3 +5,5 @@
 *.png binary
 *.woff2 binary
 *.pdf binary
+*.sh text eol=lf
+Dockerfile text eol=lf

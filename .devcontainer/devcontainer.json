@@ -1,0 +1,8 @@
+{
+  "name": "Restante",
+  "build": { "dockerfile": "../Dockerfile", "context": ".." },
+  "workspaceFolder": "/workspaces/restante",
+  "postCreateCommand": "cd site && npm ci --no-audit --no-fund",
+  "forwardPorts": [4300],
+  "portsAttributes": { "4300": { "label": "Restante", "onAutoForward": "openPreview" } }
+}

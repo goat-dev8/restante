@@ -1,0 +1,18 @@
+name: sandbox
+on:
+  push:
+    branches: [main, deeper]
+    paths: [Dockerfile, judge.sh, contracts/**, site/**, README.md, .github/workflows/sandbox.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  judge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the clean room
+        run: docker build -t restante .
+      - name: Check everything in it, the way a visitor would
+        run: docker run --rm restante ./judge.sh

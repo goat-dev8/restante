@@ -20,6 +20,7 @@
     "pay": "node tools/pay.mjs",
     "paid-page": "node tools/paid-page.mjs",
     "survey": "node tools/survey.mjs",
+    "verify": "node tools/verify.mjs",
     "lint": "oxlint",
     "format": "prettier --write .",
     "check": "oxlint && prettier --check . && tsc --noEmit"
