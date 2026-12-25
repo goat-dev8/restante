@@ -5,6 +5,7 @@ import {
   Keypair,
   nativeToScVal,
   Operation,
+  SorobanDataBuilder,
   StrKey,
   type Transaction,
   TransactionBuilder,
@@ -20,12 +21,12 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => shelf.delete(k),
 });
 
-const { at, boxOf, contractAt, server, submit, whatBecameOf } = await import('../src/lib/stellar');
+const { act, at, boxOf, contractAt, server, submit, whatBecameOf } = await import('../src/lib/stellar');
 const { cards, makeCard, useCard } = await import('../src/lib/card');
 const { clearUp, fromNetwork } = await import('../src/lib/mine');
 const { keep, posted } = await import('../src/lib/drawer');
 const { letterTo } = await import('../src/lib/post');
-const { open } = await import('../src/lib/open');
+const { open, unattended } = await import('../src/lib/open');
 const { inWords, Refused } = await import('../src/lib/words');
 const { testSigner } = await import('../src/lib/signer');
 const { world } = await import('../src/lib/world');
@@ -36,6 +37,7 @@ const other = StrKey.encodeContract(new Uint8Array(32).fill(7) as never);
 const says = <T>(what: T) => vi.fn(async () => what as never);
 const entryOf = (id: string, n: bigint) => ({
   entries: [{ val: { type: 'account', value: { seqNum: n, accountId: id } } }],
+  latestLedger: 50,
 });
 const payment = async (until = 90) =>
   new TransactionBuilder(new Account(who.id, '1'), { fee: '100', networkPassphrase: world.network })
@@ -73,6 +75,8 @@ describe('a transaction', () => {
     await vi.advanceTimersByTimeAsync(400_000);
     expect(inWords(await end)).toContain('do not send it again');
     expect(open()).toHaveLength(1);
+    // The call has given up, so from now on somebody else has to ask about it.
+    expect(unattended()).toHaveLength(1);
   });
   it('never arrives when its time is over and nobody knows it', async () => {
     vi.spyOn(server, 'sendTransaction').mockResolvedValue({ status: 'PENDING' } as never);
@@ -85,11 +89,57 @@ describe('a transaction', () => {
   });
   it('was overtaken when its number is used up', async () => {
     vi.spyOn(server, 'sendTransaction').mockResolvedValue({ status: 'PENDING' } as never);
-    vi.spyOn(server, 'getTransaction').mockResolvedValue({ status: 'NOT_FOUND', latestLedgerCloseTime: '1' } as never);
+    vi.spyOn(server, 'getTransaction').mockResolvedValue({
+      status: 'NOT_FOUND',
+      latestLedgerCloseTime: '1',
+      latestLedger: 50,
+    } as never);
     vi.spyOn(server, 'getLedgerEntries').mockImplementation(says(entryOf(who.id, 9n)));
     const end = submit(who, await payment()).catch((e: Error) => e);
     await vi.advanceTimersByTimeAsync(20_000);
     expect(inWords(await end)).toContain('something else at the same moment');
+  });
+  it('was not overtaken only because one machine is a ledger behind the other', async () => {
+    vi.spyOn(server, 'sendTransaction').mockResolvedValue({ status: 'PENDING' } as never);
+    vi.spyOn(server, 'getLedgerEntries').mockImplementation(says(entryOf(who.id, 9n)));
+    let asked = 0;
+    vi.spyOn(server, 'getTransaction').mockImplementation((async () =>
+      ++asked > 14
+        ? { status: 'SUCCESS', returnValue: xdr.ScVal.scvU32(4), latestLedger: 50 }
+        : { status: 'NOT_FOUND', latestLedgerCloseTime: '1', latestLedger: 49 }) as never);
+    const end = submit(who, await payment()).catch((e: Error) => e);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await end).toMatchObject({ value: 4 });
+  });
+  it('is not sent a second time while nobody knows about the first', async () => {
+    const auth = { auth: [], retval: xdr.ScVal.scvVoid() };
+    vi.spyOn(server, 'simulateTransaction').mockImplementation(
+      says({
+        latestLedger: 50,
+        result: auth,
+        events: [],
+        minResourceFee: '1',
+        _parsed: true,
+        transactionData: new SorobanDataBuilder(),
+      }),
+    );
+    const send = vi.spyOn(server, 'sendTransaction').mockResolvedValue({ status: 'PENDING' } as never);
+    const ask = vi.spyOn(server, 'getTransaction').mockRejectedValue(new Error('network'));
+    const pay = (n: number) => act(who, other, 'send', xdr.ScVal.scvU32(n)).catch((e: Error) => e);
+    const first = pay(2);
+    await vi.advanceTimersByTimeAsync(400_000);
+    expect(inWords(await first)).toContain('do not send it again');
+    const times = send.mock.calls.length;
+    // The same again, and still silence. Then the network is back, and the first one had arrived.
+    expect(inWords(await pay(2))).toContain('do not send it again');
+    ask.mockResolvedValue({ status: 'SUCCESS', returnValue: xdr.ScVal.scvU32(7), latestLedger: 60 } as never);
+    expect(await pay(2)).toMatchObject({ value: 7 });
+    expect(send).toHaveBeenCalledTimes(times);
+    expect(open()).toEqual([]);
+    // Another sum is another payment, and so is the same one when the first is settled.
+    await pay(3);
+    await pay(2);
+    expect(send).toHaveBeenCalledTimes(times + 2);
   });
   it('has an account that exists, and a silent network is no missing account', async () => {
     vi.spyOn(server, 'getLedgerEntries').mockImplementation(says({ entries: [] }));
@@ -100,11 +150,12 @@ describe('a transaction', () => {
   it('is unknown, late or gone', async () => {
     vi.spyOn(server, 'getTransaction').mockResolvedValue({
       status: 'NOT_FOUND',
-      latestLedgerCloseTime: '100',
+      latestLedgerCloseTime: '1000000',
+      oldestLedgerCloseTime: '400000',
     } as never);
-    expect(
-      [await whatBecameOf('x'), await whatBecameOf('x', 95), await whatBecameOf('x', 80)].map((f) => f.state),
-    ).toEqual(['waiting', 'waiting', 'never']);
+    const states = [0, 999_995, 999_980, 500_000, 300_000].map(async (until) => (await whatBecameOf('x', until)).state);
+    // About what is older than its memory the network says nothing by saying nothing.
+    expect(await Promise.all(states)).toEqual(['waiting', 'waiting', 'never', 'never', 'forgotten']);
   });
 });
 

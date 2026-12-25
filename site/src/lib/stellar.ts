@@ -13,7 +13,7 @@ import {
   xdr,
 } from '@stellar/stellar-sdk';
 
-import { remember, settled } from './open';
+import { leave, open, remember, settled } from './open';
 import type { Signer } from './signer';
 import { val } from './values';
 import { No, Refused, Unsure } from './words';
@@ -101,16 +101,16 @@ export async function act<T>(
 }
 
 /** An account with its present number, to build a transaction from. */
-export const at = async (who: string) => new Account(who, (await numberNow(who)).toString());
+export const at = async (who: string) => new Account(who, (await numberNow(who)).number.toString());
 
-/** The number of the last transaction of an account. */
-async function numberNow(who: string): Promise<bigint> {
+/** The number of the last transaction of an account, and the ledger in which that was read. */
+async function numberNow(who: string): Promise<{ number: bigint; ledger: number }> {
   const key = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(who).xdrAccountId() }));
-  const { entries } = await server.getLedgerEntries(key);
+  const { entries, latestLedger } = await server.getLedgerEntries(key);
   const entry = entries[0]?.val;
   if (entry?.type !== 'account')
     throw new No('This account does not exist on the network yet. Send it a few XLM first.');
-  return BigInt(entry.value.seqNum.toString());
+  return { number: BigInt(entry.value.seqNum.toString()), ledger: latestLedger };
 }
 
 /** The same. `told` hears the number of the transaction before it is sent, so that it can be found again whatever happens. */
@@ -121,7 +121,30 @@ export async function actAndTell<T>(
   fn: string,
   ...args: xdr.ScVal[]
 ): Promise<{ tx: string; value: T }> {
-  return inTurn(who, async () => submit<T>(who, await prepare(call(await at(who.id), contract, fn, args)), told));
+  return inTurn(who, async () => {
+    const t = call(await at(who.id), contract, fn, args);
+    return (await sentBefore<T>(who, t)) ?? submit<T>(who, await prepare(t), told);
+  });
+}
+
+/** What a transaction asks for, whoever approves it and whatever its number is. */
+const askedBy = (who: Signer, t: Transaction) => {
+  const op = t.operations[0] as Operation.InvokeHostFunction;
+  return op.type === 'invokeHostFunction' ? `${who.id} ${op.func.toXDR('base64')}` : undefined;
+};
+
+/**
+ * The same call was sent before, and then the line went dead. Whoever presses again wants it done once. So the first one
+ * is asked about: if it has arrived, that is the answer, and as long as nobody knows, nothing is sent.
+ */
+export async function sentBefore<T>(who: Signer, t: Transaction): Promise<{ tx: string; value: T } | null> {
+  const what = askedBy(who, t);
+  const first = what && open().find((o) => o.what === what);
+  if (!first) return null;
+  const fate = await whatBecameOf<T>(first.tx, first.until).catch(() => null);
+  if (!fate || fate.state === 'waiting') throw new Unsure(first.tx);
+  settled(first.tx);
+  return fate.state === 'done' ? { tx: first.tx, value: fate.value } : null;
 }
 
 /**
@@ -154,13 +177,15 @@ export async function submit<T>(
   const signed = await who.sign(t);
   const tx = hexOf(signed.hash());
   told?.(tx);
-  remember({ tx, until: Number(t.timeBounds?.maxTime ?? 0), at: Date.now() });
+  remember({ tx, until: Number(t.timeBounds?.maxTime ?? 0), at: Date.now(), what: askedBy(who, t) });
   try {
     const value = await arrival<T>(signed, tx);
     settled(tx);
     return { tx, value };
   } catch (e) {
-    if (!(e instanceof Unsure)) settled(tx);
+    // Nobody waits for it here any more, but `Waiting` goes on asking.
+    if (e instanceof Unsure) leave(tx);
+    else settled(tx);
     throw e;
   }
 }
@@ -184,6 +209,8 @@ async function arrival<T>(signed: Transaction, tx: string): Promise<T> {
     if (now) heard = Date.now();
     if (now?.state === 'done') return now.value;
     if (now?.state === 'failed') throw new No('The network refused this. Nothing has moved.');
+    // A laptop can sleep for a week in the middle of this.
+    if (now?.state === 'forgotten') break;
     if (now?.state === 'never')
       throw new No('This did not arrive in time, so it never will. Nothing has moved. Please try again.');
     if (now && i % 8 === 7 && (await overtaken(signed, tx)))
@@ -197,20 +224,33 @@ async function arrival<T>(signed: Transaction, tx: string): Promise<T> {
 /** Something else with the same number was faster, from another device for example. Then this one can never arrive. */
 async function overtaken(t: Transaction, tx: string): Promise<boolean> {
   const last = await numberNow(t.source).catch(() => null);
-  // Asked in this order: when the number is used up and the transaction is still unknown, it was not this one.
-  return last !== null && last >= BigInt(t.sequence) && (await whatBecameOf(tx).catch(() => null))?.state === 'waiting';
+  if (!last || last.number < BigInt(t.sequence)) return false;
+  // Asked in this order: when the number is used up and the transaction is still unknown, it was not this one. But many
+  // machines answer under one address, and one that is behind the other knows nothing yet. Its silence is no proof.
+  const fate = await whatBecameOf(tx).catch(() => null);
+  return fate?.state === 'waiting' && fate.ledger >= last.ledger;
 }
 
 const hexOf = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 
-type Fate<T> = { state: 'done'; value: T } | { state: 'failed' | 'waiting' | 'never' };
-/** What the network knows about a transaction. It remembers for about a week. `until` is when the transaction ends. */
+type Fate<T> = ({ state: 'done'; value: T } | { state: 'failed' | 'waiting' | 'never' | 'forgotten' }) & {
+  /** The ledger up to which the one who answered knows everything. */
+  ledger: number;
+};
+/** No transaction of this page is good for longer than this, in seconds. */
+const LONGEST = 300;
+/**
+ * What the network knows about a transaction. `until` is when the transaction ends. The network remembers for about a
+ * week, so about anything older its silence says nothing.
+ */
 export async function whatBecameOf<T>(tx: string, until = 0): Promise<Fate<T>> {
   const r = await server.getTransaction(tx);
+  const ledger = r.latestLedger;
   if (r.status === rpc.Api.GetTransactionStatus.SUCCESS)
-    return { state: 'done', value: (r.returnValue ? scValToNative(r.returnValue) : null) as T };
-  if (r.status === rpc.Api.GetTransactionStatus.FAILED) return { state: 'failed' };
-  return { state: until && Number(r.latestLedgerCloseTime) > until + 10 ? 'never' : 'waiting' };
+    return { state: 'done', value: (r.returnValue ? scValToNative(r.returnValue) : null) as T, ledger };
+  if (r.status === rpc.Api.GetTransactionStatus.FAILED) return { state: 'failed', ledger };
+  if (!until || Number(r.latestLedgerCloseTime) <= until + 10) return { state: 'waiting', ledger };
+  return { state: Number(r.oldestLedgerCloseTime) > until - LONGEST ? 'forgotten' : 'never', ledger };
 }
 
 /**

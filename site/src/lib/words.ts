@@ -106,7 +106,7 @@ export function inWords(e: unknown, desk: Desk = 'counter'): string {
 export class Unsure extends Error {
   constructor(readonly tx: string) {
     super(
-      'It was sent, but the network has been silent since. It may have arrived, so do not send it again. This page goes on asking.',
+      'It was sent, but the network has been silent since. It may have arrived, so do not send it again. This page goes on asking, and says here what became of it.',
     );
   }
 }
