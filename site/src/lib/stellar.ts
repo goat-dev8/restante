@@ -1,5 +1,6 @@
-import { Account, Address, hash, type Keypair, nativeToScVal, Operation, rpc, scValToNative, StrKey, type Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import { Account, Address, hash, nativeToScVal, Operation, rpc, scValToNative, StrKey, type Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 
+import type { Signer } from './signer';
 import { world } from './world';
 
 export const server = new rpc.Server(world.rpc);
@@ -90,14 +91,13 @@ export async function ask<T>(contract: string, fn: string, ...args: xdr.ScVal[])
 }
 
 /** Sends a call and waits until it is written down. */
-export async function act<T>(key: Keypair, contract: string, fn: string, ...args: xdr.ScVal[]): Promise<{ tx: string; value: T }> {
-  const t = await server.prepareTransaction(call(await server.getAccount(key.publicKey()), contract, fn, args));
-  return submit<T>(key, t as Transaction);
+export async function act<T>(who: Signer, contract: string, fn: string, ...args: xdr.ScVal[]): Promise<{ tx: string; value: T }> {
+  const t = await server.prepareTransaction(call(await server.getAccount(who.id), contract, fn, args));
+  return submit<T>(who, t as Transaction);
 }
 
-export async function submit<T>(key: Keypair, t: Transaction): Promise<{ tx: string; value: T }> {
-  t.sign(key);
-  const sent = await server.sendTransaction(t);
+export async function submit<T>(who: Signer, t: Transaction): Promise<{ tx: string; value: T }> {
+  const sent = await server.sendTransaction(await who.sign(t));
   if (sent.status === 'ERROR') throw new No('The network refused this. Nothing has moved.');
   const done = await server.pollTransaction(sent.hash, { attempts: 40, sleepStrategy: () => 700 });
   if (done.status !== rpc.Api.GetTransactionStatus.SUCCESS) throw new No('The network refused this. Nothing has moved.');

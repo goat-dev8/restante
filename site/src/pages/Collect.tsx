@@ -64,7 +64,7 @@ export default function Collect() {
     setNow({ at: 'slip', busy: true });
     try {
       const { StrKey } = await import('@stellar/stellar-sdk');
-      const to = other.trim() || (await purse.open()).publicKey();
+      const to = other.trim() || (await purse.open()).id;
       if (!StrKey.isValidEd25519PublicKey(to)) return setNow({ at: 'slip', why: 'That is not a Stellar account. It starts with G and has 56 letters.' });
       const { lookUp } = await import('../lib/dns');
       const known = await lookUp(name).catch(() => null);

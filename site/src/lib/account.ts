@@ -1,6 +1,7 @@
-import { authorizeEntry, buildWithDelegatesEntry, type Keypair, Operation, rpc, type Transaction, TransactionBuilder } from '@stellar/stellar-sdk';
+import { authorizeEntry, buildWithDelegatesEntry, Operation, rpc, type Transaction, TransactionBuilder } from '@stellar/stellar-sdk';
 
 import { toUnits } from './purse';
+import type { Signer } from './signer';
 import { server, submit, val } from './stellar';
 import { world } from './world';
 
@@ -8,8 +9,8 @@ import { world } from './world';
  * Pays from the account of a website. That account has no key: it asks its keeper, and the keeper's signature is put
  * into the approval as a delegate (CAP-71).
  */
-export async function payFrom(box: string, keeper: Keypair, to: string, amount: number): Promise<string> {
-  const me = keeper.publicKey();
+export async function payFrom(box: string, keeper: Signer, to: string, amount: number): Promise<string> {
+  const me = keeper.id;
   const source = await server.getAccount(me);
   const op = (auth?: Parameters<typeof Operation.invokeContractFunction>[0]['auth']) =>
     Operation.invokeContractFunction({ contract: world.dollar, function: 'transfer', args: [val.who(box), val.who(to), val.amount(toUnits(amount))], auth });
@@ -22,7 +23,7 @@ export async function payFrom(box: string, keeper: Keypair, to: string, amount: 
   const auth = await Promise.all(
     first.result!.auth.map(async (entry) => {
       const asked = buildWithDelegatesEntry({ entry, validUntilLedgerSeq: until, delegates: [{ address: me }] });
-      return authorizeEntry(asked, keeper, until, world.network, me);
+      return authorizeEntry(asked, async (preimage) => ({ signature: (await keeper.approve(preimage)) as never, publicKey: me }), until, world.network, me);
     }),
   );
   const again = await server.getAccount(me);

@@ -1,46 +1,78 @@
-import type { Keypair } from '@stellar/stellar-sdk';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+
+import type { Kind, Signer } from './lib/signer';
 
 type Purse = {
   id: string | null;
+  kind: Kind | null;
   dollars: number | null;
-  /** The key, with enough test dollars behind it. Opens a wallet the first time. */
-  open(need?: number): Promise<Keypair>;
+  /** The one who signs. Without a wallet this opens a test wallet, and fills it when `need` asks for more than it has. */
+  open(need?: number): Promise<Signer>;
+  /** Changes to a wallet of the visitor, or back to the test wallet. */
+  use(kind: Kind): Promise<Signer>;
+  leave(): void;
   look(): void;
 };
 const Shelf = createContext<Purse | null>(null);
-const SHELF = 'restante.id';
+const SHELF = 'restante.purse';
 
-/** The Stellar library is large, so it is fetched only when somebody uses the wallet. */
+type Kept = { id: string; kind: Kind };
+const read = (): Kept | null => {
+  try {
+    return JSON.parse(localStorage.getItem(SHELF) ?? 'null') as Kept | null;
+  } catch {
+    return null;
+  }
+};
+
+/** The Stellar library is large, so it is fetched only when somebody uses a wallet. */
 export function PurseShelf({ children }: { children: ReactNode }) {
-  const [id, setId] = useState(() => localStorage.getItem(SHELF));
+  const [kept, setKept] = useState(read);
   const [dollars, setDollars] = useState<number | null>(null);
-  const busy = useRef<Promise<Keypair>>(undefined);
+  const signer = useRef<Signer>(undefined);
+  const busy = useRef<Promise<Signer>>(undefined);
+  const { id = null, kind = null } = kept ?? {};
+
   const look = useCallback(() => {
-    const me = localStorage.getItem(SHELF);
-    if (me) void import('./lib/purse').then((p) => p.dollarsIn(me)).then(setDollars, () => {});
+    const me = read()?.id;
+    if (!me) return setDollars(null);
+    void import('./lib/purse').then((p) => p.dollarsIn(me)).then(setDollars, () => {});
   }, []);
   useEffect(look, [look, id]);
+
+  const take = useCallback((s: Signer) => {
+    signer.current = s;
+    const next = { id: s.id, kind: s.kind };
+    localStorage.setItem(SHELF, JSON.stringify(next));
+    setKept(next);
+    look();
+    return s;
+  }, [look]);
+
   const value = useMemo<Purse>(
     () => ({
       id,
+      kind,
       dollars,
       look,
+      use: async (k) => {
+        const s = k === 'test' ? await (await import('./lib/purse')).openPurse() : await (await import('./lib/signer'))[k]();
+        return take(s);
+      },
       open(need = 0) {
-        return (busy.current ??= import('./lib/purse')
-          .then(async (p) => {
-            const now = p.kept();
-            if (now && need && (dollars ?? 0) >= need) return now;
-            const key = await p.openPurse();
-            localStorage.setItem(SHELF, key.publicKey());
-            setId(key.publicKey());
-            look();
-            return key;
-          })
+        if (signer.current && (signer.current.kind !== 'test' || (dollars ?? 0) >= need)) return Promise.resolve(signer.current);
+        return (busy.current ??= (kind && kind !== 'test' ? import('./lib/signer').then((m) => m[kind](id!)) : import('./lib/purse').then((p) => p.openPurse()))
+          .then(take)
           .finally(() => (busy.current = undefined)));
       },
+      leave() {
+        signer.current = undefined;
+        localStorage.removeItem(SHELF);
+        setKept(null);
+        setDollars(null);
+      },
     }),
-    [id, dollars, look],
+    [id, kind, dollars, look, take],
   );
   return <Shelf.Provider value={value}>{children}</Shelf.Provider>;
 }

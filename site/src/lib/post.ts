@@ -1,6 +1,5 @@
-import type { Keypair } from '@stellar/stellar-sdk';
-
 import { fromUnits, toUnits } from './purse';
+import type { Signer } from './signer';
 import { act, ask, boxOf, val } from './stellar';
 import { world } from './world';
 
@@ -27,21 +26,21 @@ export async function heldFor(name: string): Promise<Letter[]> {
 }
 
 /** Sends test dollars to a web address. The number is null when they went straight to the owner. */
-export async function post(key: Keypair, name: string, amount: number, note: string, firm = 0) {
+export async function post(who: Signer, name: string, amount: number, note: string, firm = 0) {
   const item = val.form({ name: val.text(name), amount: val.amount(toUnits(amount)), note: val.text(note), firm: val.time(firm) });
-  const r = await act<number | undefined | null>(key, world.counter, 'post', val.who(key.publicKey()), val.who(world.dollar), item);
+  const r = await act<number | undefined | null>(who, world.counter, 'post', val.who(who.id), val.who(world.dollar), item);
   return { tx: r.tx, number: r.value ?? null };
 }
 
-export const recall = (key: Keypair, name: string, number: number) => act<null>(key, world.counter, 'recall', val.text(name), val.count(number));
+export const recall = (who: Signer, name: string, number: number) => act<null>(who, world.counter, 'recall', val.text(name), val.count(number));
 
 export const textToSign = (name: string, to: string) => ask<Uint8Array>(world.counter, 'message', val.text(name), val.who(to));
 
 export type Claim = { name: string; cert: Uint8Array; by: Uint8Array; hint: Uint8Array; to: string; signature: Uint8Array };
 const claimForm = (c: Claim) => [val.text(c.name), val.bytes(c.cert), val.bytes(c.by), val.bytes(c.hint), val.who(c.to), val.bytes(c.signature)];
-export const claim = (key: Keypair, c: Claim) => act<Record>(key, world.counter, 'claim', ...claimForm(c));
+export const claim = (who: Signer, c: Claim) => act<Record>(who, world.counter, 'claim', ...claimForm(c));
 /** What the contract would say, without sending anything. */
 export const wouldClaim = (c: Claim) => ask<Record>(world.counter, 'claim', ...claimForm(c));
 
-export const handOver = (key: Keypair, name: string, numbers: number[]) => act<number>(key, world.counter, 'hand_over', val.text(name), val.list(numbers.map(val.count)));
-export const emptyBox = (key: Keypair, box: string) => act<bigint>(key, box, 'empty', val.who(world.dollar));
+export const handOver = (who: Signer, name: string, numbers: number[]) => act<number>(who, world.counter, 'hand_over', val.text(name), val.list(numbers.map(val.count)));
+export const emptyBox = (who: Signer, box: string) => act<bigint>(who, box, 'empty', val.who(world.dollar));

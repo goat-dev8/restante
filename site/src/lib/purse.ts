@@ -1,7 +1,8 @@
 import { Account, Asset, Keypair, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
 
-import { submit } from './stellar';
-import { world } from './world';
+import { type Signer, testSigner } from './signer';
+import { No, submit } from './stellar';
+import { live, world } from './world';
 
 /**
  * A wallet for somebody who has none. Its key is made in this browser and kept in this browser, with test money only.
@@ -23,7 +24,7 @@ async function read(id: string): Promise<{ sequence: string; balances: Line[] } 
 export const toUnits = (n: number) => BigInt(Math.round(n * 1e7));
 export const fromUnits = (n: bigint | string) => Number(n) / 1e7;
 
-export function kept(): Keypair | null {
+function kept(): Keypair | null {
   try {
     const s = localStorage.getItem(SHELF);
     return s ? Keypair.fromSecret(s) : null;
@@ -39,7 +40,8 @@ export async function dollarsIn(id: string): Promise<number | null> {
 }
 
 /** Opens a wallet, or finds the one from last time, and sees to it that there are test dollars in it. */
-export async function openPurse(): Promise<Keypair> {
+export async function openPurse(): Promise<Signer> {
+  if (live) throw new No('Connect a wallet first. Test wallets are for the test network only.');
   const key = kept() ?? Keypair.random();
   const me = key.publicKey();
   let a = kept() ? await read(me) : null;
@@ -50,11 +52,11 @@ export async function openPurse(): Promise<Keypair> {
   }
   localStorage.setItem(SHELF, key.secret());
   if (!a) throw new Error('network 404');
-  if (Number(a.balances.find(isDollar)?.balance ?? 0) >= 20) return key;
+  if (Number(a.balances.find(isDollar)?.balance ?? 0) >= 20) return testSigner(key);
   // Test coins are free. Some of them buy test dollars on the test market.
   const t = new TransactionBuilder(new Account(me, a.sequence), { fee: '20000', networkPassphrase: world.network }).setTimeout(90);
   if (!a.balances.some(isDollar)) t.addOperation(Operation.changeTrust({ asset: dollar }));
   t.addOperation(Operation.pathPaymentStrictSend({ sendAsset: Asset.native(), sendAmount: '60', destination: me, destAsset: dollar, destMin: '1', path: [] }));
-  await submit(key, t.build());
-  return key;
+  await submit(testSigner(key), t.build());
+  return testSigner(key);
 }

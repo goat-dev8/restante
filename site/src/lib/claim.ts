@@ -1,9 +1,8 @@
-import type { Keypair } from '@stellar/stellar-sdk';
-
 import { Acme, makeKey, request, signText } from './acme';
 import { authority, fromPem, hint, readPapers, type Papers } from './papers';
 import { pocket, type Claiming } from './pocket';
 import { claim, emptyBox, handOver, heldFor, inBox, lookAt, textToSign, type Record } from './post';
+import type { Signer } from './signer';
 
 export type Stage = 'look' | 'paper' | 'clerk' | 'money';
 export type Outcome = { papers: Papers; record: Record; claimTx: string; amount: number; tx: string | null };
@@ -31,7 +30,7 @@ export async function fileIsThere(c: Claiming): Promise<boolean | null> {
 }
 
 /** The rest of the way: the proof, the certificate, the contract, and the money. */
-export async function finish(c: Claiming, by: 'http-01' | 'dns-01', key: Keypair, tell: (s: Stage, papers?: Papers) => void): Promise<Outcome> {
+export async function finish(c: Claiming, by: 'http-01' | 'dns-01', key: Signer, tell: (s: Stage, papers?: Papers) => void): Promise<Outcome> {
   const acme = new Acme(c.me, c.account);
   tell('look');
   await acme.check(c.order, by);
@@ -48,7 +47,7 @@ export async function finish(c: Claiming, by: 'http-01' | 'dns-01', key: Keypair
 }
 
 /** Brings everything that is held for a claimed address to its owner. Anybody may press this. */
-export async function fetchMoney(name: string, key: Keypair): Promise<{ amount: number; tx: string | null }> {
+export async function fetchMoney(name: string, key: Signer): Promise<{ amount: number; tx: string | null }> {
   const { box } = await lookAt(name);
   const [letters, inside] = await Promise.all([heldFor(name), inBox(box)]);
   let tx: string | null = null;

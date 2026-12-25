@@ -1,6 +1,5 @@
-import type { Keypair } from '@stellar/stellar-sdk';
-
 import { fromUnits, toUnits } from './purse';
+import type { Signer } from './signer';
 import { act, ask, val } from './stellar';
 import { world } from './world';
 
@@ -20,8 +19,8 @@ const read = (r: Raw): Bill => {
 /** Every website that registered exactly this file. None means that nobody ever sent it. */
 export const whoSent = async (print: Uint8Array) => (await ask<Raw[]>(world.invoice, 'look', val.bytes(print))).map(read);
 
-export const issue = (key: Keypair, site: string, print: Uint8Array, amount: number, due: number, note: string) =>
-  act<null>(key, world.invoice, 'issue', val.text(site), val.bytes(print), val.who(world.dollar), val.amount(toUnits(amount)), val.time(due), val.text(note));
+export const issue = (who: Signer, site: string, print: Uint8Array, amount: number, due: number, note: string) =>
+  act<null>(who, world.invoice, 'issue', val.text(site), val.bytes(print), val.who(world.dollar), val.amount(toUnits(amount)), val.time(due), val.text(note));
 
-export const payBill = (key: Keypair, site: string, print: Uint8Array) => act<null>(key, world.invoice, 'pay', val.who(key.publicKey()), val.text(site), val.bytes(print));
-export const withdraw = (key: Keypair, site: string, print: Uint8Array) => act<null>(key, world.invoice, 'withdraw', val.text(site), val.bytes(print));
+export const payBill = (who: Signer, site: string, print: Uint8Array) => act<null>(who, world.invoice, 'pay', val.who(who.id), val.text(site), val.bytes(print));
+export const withdraw = (who: Signer, site: string, print: Uint8Array) => act<null>(who, world.invoice, 'withdraw', val.text(site), val.bytes(print));
