@@ -32,7 +32,7 @@ const STEPS = [
 
 export function Letter() {
   return (
-    <div className="letter">
+    <section className="letter" aria-label="About this counter">
       <Fold id="how">
         <h2>Dear reader,</h2>
         <div className="letter__two">
@@ -147,7 +147,7 @@ export function Letter() {
           )}
         </nav>
       </footer>
-    </div>
+    </section>
   );
 }
 

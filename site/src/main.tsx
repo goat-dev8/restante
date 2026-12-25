@@ -35,7 +35,7 @@ export function Horn() {
 function Head() {
   return (
     <header className="head">
-      <Link to="/" className="brand">
+      <Link to="/" className="brand" aria-label="Restante">
         <Horn /> <span>Restante</span>
       </Link>
       <nav className="ways" aria-label="Main">
@@ -53,9 +53,9 @@ function Head() {
 
 function Practice() {
   return (
-    <p className="practice">
+    <aside className="practice" aria-label="Practice office">
       <b>Practice office.</b> Anybody can be the owner of anything here. <a href="/">Leave</a>
-    </p>
+    </aside>
   );
 }
 
