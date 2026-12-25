@@ -248,6 +248,44 @@ svg {
   text-underline-offset: 4px;
 }
 
+.tick {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+.tick input {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin: 1px 0 0;
+  accent-color: var(--red-ink);
+}
+.copy {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 14px;
+  background: var(--tissue);
+  text-align: left;
+}
+.copy span {
+  font: 700 19px var(--label);
+}
+.copy code {
+  overflow-wrap: anywhere;
+  font: 400 15px/1.35 var(--hand);
+}
+.copy em {
+  color: var(--red-ink);
+  font-style: normal;
+  font-weight: 650;
+}
+
 /* Rubber stamps: uneven ink, never quite straight. */
 .rubber {
   display: inline-block;
@@ -281,8 +319,8 @@ svg {
     padding: 0 7px;
     font-size: 19px;
   }
-  .brand {
-    font-size: 23px;
+  .brand span {
+    display: none;
   }
 }
 
@@ -290,4 +328,11 @@ svg {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
+}
+
+@keyframes thump {
+  from {
+    transform: rotate(-11deg) scale(1.6);
+    opacity: 0;
+  }
 }

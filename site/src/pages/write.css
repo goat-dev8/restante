@@ -187,12 +187,6 @@
   transform: rotate(-7deg);
   animation: thump 0.2s cubic-bezier(0.3, 0, 1, 0.7);
 }
-@keyframes thump {
-  from {
-    transform: rotate(-11deg) scale(1.6);
-    opacity: 0;
-  }
-}
 
 /* The bottom edge */
 .foot {
