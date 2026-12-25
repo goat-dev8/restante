@@ -7,11 +7,13 @@
 //! This is checked inside the account, at the moment of signing. No app, no server and no bank has to remember it, and a
 //! stolen key can only pay websites that the owner chose, and no more than the limit in each period until the owner takes
 //! the card back. A rule can also ask that somebody has proved the website, which the `counter` contract knows.
+//!
+//! It signs the way x402 wants it, which is how programs pay for web pages on Stellar. So an agent can be given one.
 #![no_std]
-use common::{stay, CounterClient};
+use common::{stay, CounterClient, DAY, KEEP};
 use soroban_sdk::{
     auth::{Context, ContractContext, CustomAccountInterface},
-    contract, contracterror, contractevent, contractimpl, contracttype,
+    contract, contracterror, contractimpl, contracttype,
     crypto::Hash,
     symbol_short,
     token::TokenClient,
@@ -74,16 +76,6 @@ enum Key {
     Named,
     Rule(Address),
     Spent(Address),
-}
-
-/// The holder has signed for a payment to a website. The payment itself is an event of the token.
-#[contractevent]
-pub struct Used {
-    #[topic]
-    pub to: Address,
-    pub site: String,
-    pub amount: i128,
-    pub left: i128,
 }
 
 #[contract]
@@ -166,7 +158,10 @@ impl CustomAccountInterface for Card {
             let Context::Contract(c) = context else { return Err(Error::OnlyPays) };
             pay(&env, &c)?;
         }
-        stay(&env);
+        // Only for this card and not for the code of all cards. Those who send payments for others (x402) accept no more than
+        // a small fee, and no event other than the transfer itself. So there is none here.
+        let (me, rent) = (env.current_contract_address(), env.deployer());
+        rent.extend_ttl_for_contract_instance_with_limits(me, KEEP, DAY, KEEP);
         Ok(())
     }
 }
@@ -192,7 +187,6 @@ fn pay(env: &Env, c: &ContractContext) -> Result<(), Error> {
     }
     now.amount += amount;
     store.set(&Key::Spent(to.clone()), &now);
-    Used { to, site: rule.site, amount, left: left - amount }.publish(env);
     Ok(())
 }
 
@@ -201,7 +195,8 @@ fn spent(env: &Env, to: &Address, rule: &Rule) -> Spent {
     let now = env.ledger().timestamp();
     let fresh = Spent { amount: 0, since: now };
     let last: Spent = env.storage().instance().get(&Key::Spent(to.clone())).unwrap_or(fresh.clone());
-    if now >= last.since.saturating_add(rule.every) {
+    // Nothing was ever spent if it began at zero.
+    if last.since == 0 || now >= last.since.saturating_add(rule.every) {
         fresh
     } else {
         last
@@ -221,7 +216,12 @@ fn name(env: &Env, rule: Rule) -> Result<(), Error> {
         all.push_back(to.clone());
         env.storage().instance().set(&Key::Named, &all);
     }
-    env.storage().instance().set(&Key::Rule(to), &rule);
+    let store = env.storage().instance();
+    // The place for what is spent is paid for now, by the owner, so that the first payment is as cheap as the others.
+    if !store.has(&Key::Spent(to.clone())) {
+        store.set(&Key::Spent(to.clone()), &Spent { amount: 0, since: 0 });
+    }
+    store.set(&Key::Rule(to), &rule);
     stay(env);
     Ok(())
 }

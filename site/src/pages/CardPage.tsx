@@ -222,10 +222,13 @@ function Mine({ card, state, look, onNew }: { card: Card; state: { lines: Line[]
           )}
         </div>
         <details>
-          <summary>Give it to somebody</summary>
-          <p>Whoever has these two lines can use the card, and nothing else of yours. A program signs with the key and pays the fee from any account.</p>
+          <summary>Give it to a program</summary>
+          <p>
+            Whoever has these two lines can use the card, and nothing else of yours. It works with x402, the way programs pay for web pages. The program needs no XLM, because the page pays the fee.
+          </p>
           <Copy text={card.id}>Card</Copy>
           <Copy text={card.key}>Key</Copy>
+          <Copy text={`CARD=${card.id} KEY=${card.key} npm run pay -- https://a-page-that-costs-money`}>In the code of this page</Copy>
         </details>
         <div className="row">
           <button type="button" className="label" disabled={!!busy || !state?.dollars} onClick={() => void run('take', async () => (await import('../lib/card')).take(await purse.open(), card.id, state!.dollars))}>

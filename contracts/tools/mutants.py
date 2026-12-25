@@ -137,7 +137,7 @@ MUTANTS = [
     ("the card forgets what it spent", R, "store.set(&Key::Spent(to.clone()), &now);", "let _ = &now;", 0),
     ("the card pays the unproved", R, "if rule.proved && ", "if false && ", 0),
     ("the card pays less than nothing", R, ".filter(|n| *n > 0)", "", 0),
-    ("the period never ends", R, "if now >= last.since.saturating_add(rule.every) {", "if false {", 0),
+    ("the period never ends", R, "if last.since == 0 || now >= last.since.saturating_add(rule.every) {", "if false {", 0),
     ("anybody allows a website", R, "owner(&env).require_auth();", "", 0),
     ("anybody forbids a website", R, "owner(&env).require_auth();", "", 1),
     ("anybody hands the card on", R, "owner(&env).require_auth();", "", 2),

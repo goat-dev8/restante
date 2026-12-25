@@ -231,3 +231,22 @@ fn nonsense_is_refused() {
     assert_eq!(bad(rule(&d.env, "one-more.example", 1, false)), Err(Error::Full));
     assert_eq!(bad(rule(&d.env, "api.example", 1, false)), Ok(()), "a change needs no room");
 }
+
+/// A facilitator of x402 sends the payment for the holder. It refuses one with any event other than the transfer.
+#[test]
+fn a_payment_says_nothing_but_the_transfer() {
+    use soroban_sdk::testutils::Events;
+    let d = desk();
+    assert_eq!(d.pays("api.example", 5), Ok(()));
+    assert_eq!(d.env.events().all().filter_by_contract(&d.card.address).events().len(), 0);
+}
+
+#[test]
+fn a_website_that_comes_back_has_not_forgotten() {
+    let d = desk();
+    let api = rule(&d.env, "api.example", 20, false);
+    d.pays("api.example", 15).unwrap();
+    d.card.forbid(&api.site);
+    d.card.allow(&api);
+    assert_eq!(d.left(), [5, 5]);
+}

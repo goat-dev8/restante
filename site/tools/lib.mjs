@@ -16,6 +16,7 @@ export const sha = (b) => createHash('sha256').update(b).digest();
 export const v = {
   bytes: (b) => nativeToScVal(b, { type: 'bytes' }),
   text: (s) => nativeToScVal(s, { type: 'string' }),
+  i128: (n) => nativeToScVal(BigInt(n), { type: 'i128' }),
   u32: (n) => nativeToScVal(n, { type: 'u32' }),
   u64: (n) => nativeToScVal(n, { type: 'u64' }),
   none: () => xdr.ScVal.scvVoid(),

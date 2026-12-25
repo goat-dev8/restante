@@ -37,8 +37,17 @@ cd site && npm ci && npm run dev        # http://localhost:4300
 
 - **An invoice with a new account number.** Changing one digit in an emailed invoice is an old and expensive trick. [Drop the file](https://restante-post.vercel.app/invoice): either the website in it registered exactly this file, or nobody ever sent it. The money goes to the account of the website.
 - **Many at once.** A table of suppliers, or the `package.json` of a project, to thank the websites behind its packages. One signature.
-- **A card for a program.** It pays the websites you name, up to a limit a day, and nobody else. The rule is an address that a person can read, and the account itself says no.
+- **A card for an agent.** It pays the websites you name, up to a limit a day, and nobody else. The rule is an address that a person can read, and the account itself says no. It works with x402, the way programs pay for web pages, [through the public facilitator](https://stellar.expert/explorer/testnet/tx/8e76744cef1ed85f65dc282258f76184d5e7a370be9e1b9d349a62d686f610ab). The agent needs no XLM.
 - **An account for every website.** After the claim, a website can be paid, pay, sign for contracts, and log in at a cash desk to pay out to a bank, all in its own name. When the site is sold, the account goes with it.
+
+Try the last one: make a card on [the page](https://restante-post.vercel.app/card), open **Give it to a program**, and copy the two lines.
+
+```bash
+cd site
+npm run paid-page -- goat-dev8.github.io                             # a page that costs a cent, on port 4402
+CARD=C… KEY=S… npm run pay -- http://localhost:4402                  # in another terminal. The agent pays and reads it
+npm run paid-page -- somebody-else.example                           # now the money would go elsewhere, and the card says no
+```
 
 ## How it works
 
@@ -68,7 +77,7 @@ sequenceDiagram
 | [`invoice`](contracts/invoice) | Which website sent which file |
 | [`card`](contracts/card) | An account that pays only the websites on its list |
 
-What it uses of Stellar: contract accounts whose signature is [delegated](contracts/pobox/src/lib.rs) to another account (CAP-71, protocol 27), addresses that exist before their contract does, `secp256r1` for the certificate's key, storage that pays its own rent in small parts (protocol 26), USDC, muxed addresses for exchanges, SEP-45 and SEP-24 for payouts. The [page](site) has no server. It talks to Stellar, to Let's Encrypt and to the public name service.
+What it uses of Stellar: contract accounts whose signature is [delegated](contracts/pobox/src/lib.rs) to another account (CAP-71, protocol 27), addresses that exist before their contract does, `secp256r1` for the certificate's key, storage that pays its own rent in small parts (protocol 26), USDC, muxed addresses for exchanges, SEP-45 and SEP-24 for payouts, x402 for agents. The [page](site) has no server. It talks to Stellar, to Let's Encrypt and to the public name service.
 
 ## What stops a thief
 
@@ -96,7 +105,7 @@ What it uses of Stellar: contract accounts whose signature is [delegated](contra
 cd site && npm test                     # addresses, tables, certificates, the list of letters
 npx playwright install chromium
 npm run test:pages                      # presses the real buttons and moves test dollars, about two minutes
-cd ../contracts && cargo test           # 107 tests
+cd ../contracts && cargo test           # 109 tests
 python tools/mutants.py                 # takes 132 rules away, one at a time, and sees that a test notices each
 ```
 
