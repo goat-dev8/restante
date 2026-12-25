@@ -1,0 +1,214 @@
+/* The letter lies on the desk, dark, under the envelope. */
+.letter {
+  position: relative;
+  padding: clamp(70px, 9vw, 130px) calc(var(--edge) + var(--pad)) calc(var(--edge) + 50px);
+  background: linear-gradient(rgb(0 0 0 / 0.5), transparent 130px), var(--hole);
+  overflow: clip;
+}
+.fold {
+  position: relative;
+  max-width: 1220px;
+  margin-inline: auto;
+  padding: clamp(40px, 5.4vw, 88px) clamp(22px, 5.4vw, 92px);
+  background: linear-gradient(rgb(36 16 38 / 0.09), transparent 26px), var(--sheet);
+  transform-origin: top;
+}
+.fold + .fold {
+  border-top: 1px solid rgb(36 16 38 / 0.18);
+}
+.fold__shade {
+  position: absolute;
+  inset: 0;
+  background: #1d0b1f;
+  pointer-events: none;
+}
+.fold h2,
+.telegram h2 {
+  font: 820 clamp(44px, 6.4vw, 96px)/0.94 var(--label);
+}
+.letter__two {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: clamp(34px, 5vw, 80px);
+  margin-top: clamp(24px, 3vw, 44px);
+}
+.letter__text {
+  font-size: clamp(19px, 1.6vw, 23px);
+}
+.letter__text p + p {
+  margin-top: 18px;
+}
+.letter__text .label {
+  margin-top: 30px;
+}
+.letter__steps {
+  display: grid;
+  gap: 26px;
+}
+.letter__steps li {
+  display: grid;
+  grid-template-columns: 46px 1fr;
+}
+.letter__steps b {
+  color: var(--red-ink);
+  font: 820 46px/0.9 var(--label);
+}
+.letter__steps h3 {
+  font: 750 26px/1.1 var(--label);
+}
+.letter__steps p {
+  margin-top: 4px;
+  max-width: 52ch;
+}
+
+.cheat {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  gap: clamp(30px, 5vw, 76px);
+  align-items: center;
+}
+.cheat__lead {
+  margin-top: 18px;
+  max-width: 50ch;
+  font-size: 20px;
+}
+.cheat__tricks {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin-top: 26px;
+}
+.cheat__tricks .label {
+  text-align: left;
+}
+.cheat__tricks .label[aria-pressed='true'] {
+  background: var(--ink);
+  color: #fff;
+}
+.cheat__said {
+  min-height: 138px;
+  margin-top: 22px;
+  max-width: 52ch;
+}
+.cheat__raw {
+  margin-top: 8px;
+  color: var(--red-ink);
+  font: 700 16px var(--hand);
+}
+.cheat__desk {
+  min-height: 420px;
+  display: grid;
+  align-items: center;
+}
+.cheat__desk .rubber {
+  font-size: clamp(30px, 3.6vw, 50px);
+}
+
+.letter__ifs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 34px clamp(30px, 5vw, 84px);
+  margin-top: clamp(24px, 3vw, 44px);
+}
+.letter__ifs dt {
+  font: 750 28px/1.1 var(--label);
+}
+.letter__ifs dd {
+  margin-top: 6px;
+  max-width: 46ch;
+  font-size: 19px;
+}
+.letter__limit {
+  margin-top: 40px;
+  padding-top: 22px;
+  border-top: 2px solid var(--ink);
+  max-width: 74ch;
+  font-size: 19px;
+}
+
+/* A telegram: buff form, text on strips */
+.telegram {
+  position: relative;
+  max-width: 1060px;
+  margin: clamp(60px, 7vw, 110px) auto 0;
+  padding: clamp(28px, 3.6vw, 54px);
+  background: #d9c6cf;
+  transform: rotate(-0.7deg);
+}
+.telegram__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 24px;
+  padding-bottom: 14px;
+  border-bottom: 3px solid var(--ink);
+}
+.telegram__strip {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 26px;
+  font: 700 clamp(18px, 1.9vw, 25px)/1.75 var(--hand);
+}
+/* Every line sits on its own strip of paper. */
+.telegram__strip {
+  background: repeating-linear-gradient(var(--sheet) 0 calc(1.75em - 7px), transparent 0 1.75em);
+  padding-inline: 12px;
+}
+.telegram__code {
+  position: relative;
+  margin-top: 26px;
+}
+.telegram__code .label {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  min-height: 44px;
+}
+.telegram pre {
+  margin: 0;
+  padding: 26px 24px;
+  overflow-x: auto;
+  background: var(--sheet);
+  font: 400 15.5px/1.6 var(--hand);
+}
+.letter__end {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 24px 60px;
+  max-width: 1220px;
+  margin: clamp(50px, 6vw, 90px) auto 0;
+  color: #dccfde;
+}
+.letter__end p {
+  max-width: 54ch;
+}
+.letter__end nav {
+  display: grid;
+}
+.letter__end nav a {
+  display: grid;
+  align-items: center;
+  min-height: 44px;
+}
+@media (max-width: 860px) {
+  .letter__two,
+  .cheat,
+  .letter__ifs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cheat__desk {
+    order: -1;
+    min-height: 0;
+  }
+  .telegram__code .label {
+    position: static;
+    margin-bottom: 10px;
+  }
+}
+@media (max-width: 560px) {
+  .letter {
+    padding-inline: calc(var(--edge) + 8px);
+  }
+}

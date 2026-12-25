@@ -38,6 +38,17 @@ function useGhost(on: boolean) {
   return text;
 }
 
+/** A laptop with a low window. Everything must still fit, down to the button. */
+function useLow() {
+  const [low, setLow] = useState(() => innerHeight < 760);
+  useEffect(() => {
+    const look = () => setLow(innerHeight < 760);
+    addEventListener('resize', look);
+    return () => removeEventListener('resize', look);
+  }, []);
+  return low;
+}
+
 /** The whole window is one envelope. Write an address on it, stick money on it, post it. */
 export function Write() {
   const [params] = useSearchParams();
@@ -50,6 +61,7 @@ export function Write() {
   const top = useRef<HTMLElement>(null);
   const name = asAddress(typed);
   const ghost = useGhost(!typed);
+  const low = useLow();
   const locked = now.at !== 'writing' && now.at !== 'failed';
 
   useEffect(() => {
@@ -145,7 +157,7 @@ export function Write() {
           <div className="address">
             <p className="address__to">To the person who runs</p>
             <div className="address__line">
-              <Typed label="Web address" value={typed} onValue={setTyped} sizes={[104, 21]} ghost={ghost} inputMode="url" enterKeyHint="next" readOnly={locked} />
+              <Typed label="Web address" value={typed} onValue={setTyped} sizes={[low ? 80 : 104, 21]} ghost={ghost} inputMode="url" enterKeyHint="next" readOnly={locked} />
             </div>
             <div className="address__line is-note">
               <span aria-hidden>For</span>
@@ -190,6 +202,9 @@ export function Write() {
             )}
           </AnimatePresence>
         </form>
+        <a className="peek" href="#how">
+          There is a letter inside
+        </a>
       </main>
       <Letter />
     </>

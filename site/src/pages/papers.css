@@ -1,0 +1,59 @@
+/* The certificate, as papers */
+.papers {
+  position: relative;
+  container-type: inline-size;
+  width: 100%;
+  max-width: 470px;
+  margin-inline: auto;
+  padding: clamp(24px, 2.6vw, 38px);
+  overflow: hidden;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  outline: 5px double var(--violet);
+  outline-offset: -14px;
+  box-shadow: 0 2px 4px rgb(36 16 38 / 0.2), 0 30px 46px -26px rgb(36 16 38 / 0.55);
+}
+.papers__back {
+  position: absolute;
+  inset: -12% -22%;
+  color: var(--red);
+  opacity: 0.34;
+}
+.papers__back svg {
+  width: 100%;
+  height: 100%;
+}
+.papers > *:not(.papers__back) {
+  position: relative;
+}
+.papers figcaption {
+  font: 750 23px/1.1 var(--label);
+}
+.papers__name {
+  display: block;
+  margin: 10px 0 20px;
+  overflow-wrap: anywhere;
+  font-family: var(--hand);
+  line-height: 1.1;
+}
+.papers dl {
+  display: grid;
+  gap: 9px;
+}
+.papers dt {
+  font-size: 16px;
+  color: var(--ink-2);
+}
+.papers dd {
+  font: 700 18px/1.25 var(--hand);
+}
+.papers .papers__mark {
+  position: absolute;
+  right: 30px;
+  bottom: 34px;
+  transform: rotate(-9deg);
+  animation: thump 0.2s cubic-bezier(0.3, 0, 1, 0.7);
+}
+.papers__mark.is-good {
+  color: var(--moss);
+}

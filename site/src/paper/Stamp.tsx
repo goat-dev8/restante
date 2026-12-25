@@ -35,6 +35,18 @@ function engraving(seed: string) {
   });
 }
 
+/** The same engraving on its own, for the papers of a website. */
+export function Engraving({ seed }: { seed: string }) {
+  const lines = useMemo(() => engraving(seed), [seed]);
+  return (
+    <svg viewBox="0 6 120 120" aria-hidden fill="none" stroke="currentColor" strokeWidth="0.6">
+      {lines.map((d, i) => (
+        <path key={i} d={d} />
+      ))}
+    </svg>
+  );
+}
+
 /** The paper with its torn teeth: a small bite out of the edge, again and again, all the way round. */
 const TEETH = (() => {
   const [w, h, bite] = [120, 148, 2.9];

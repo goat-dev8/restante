@@ -1,0 +1,252 @@
+.counter {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: clamp(30px, 5vw, 84px);
+  align-items: center;
+  min-height: 100svh;
+  padding: calc(var(--edge) + 96px) calc(var(--edge) + var(--pad)) calc(var(--edge) + 40px);
+}
+/* A form torn from a pad */
+.slip {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 20px;
+  min-height: 480px;
+  align-content: start;
+  padding: clamp(24px, 3vw, 46px);
+  padding-top: clamp(34px, 3.6vw, 54px);
+  background: var(--sheet);
+  box-shadow: 0 1px 2px rgb(36 16 38 / 0.18), 0 22px 40px -26px rgb(36 16 38 / 0.45);
+}
+.slip::before {
+  content: '';
+  position: absolute;
+  inset: -7px 0 auto;
+  height: 14px;
+  background: radial-gradient(circle, var(--tissue) 0 4px, transparent 4.5px) 0 0 / 16px 14px;
+}
+.slip > * {
+  max-width: 100%;
+}
+.slip h1 {
+  font: 820 clamp(34px, 3.5vw, 54px)/0.98 var(--label);
+  overflow-wrap: anywhere;
+}
+.line {
+  width: 100%;
+  border-bottom: 2px solid var(--ink);
+}
+.line:focus-within {
+  border-color: var(--red);
+  box-shadow: 0 2px 0 var(--red);
+}
+.line p {
+  font: 650 21px var(--label);
+}
+.line .typed {
+  filter: url(#type);
+}
+.slip__sum {
+  font-size: 21px;
+}
+.slip__sum b {
+  font: 820 40px/1 var(--label);
+}
+.slip details {
+  width: 100%;
+}
+.slip summary {
+  min-height: 44px;
+  padding: 9px 0;
+  font: 700 22px/1.2 var(--label);
+  cursor: pointer;
+}
+.slip details[open] > *:not(summary) {
+  margin-top: 14px;
+}
+.field span {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.field input {
+  width: 100%;
+  min-height: 50px;
+  padding: 0 14px;
+  border: 1.5px solid #8b7a8d;
+  border-radius: 5px;
+  background: #fff;
+  font: 400 16px var(--hand);
+}
+.field input::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+.tick {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+.tick input {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin: 1px 0 0;
+  accent-color: var(--red-ink);
+}
+.two {
+  display: flex;
+  gap: 26px;
+}
+.two button {
+  min-height: 44px;
+  border-bottom: 3px solid transparent;
+  color: var(--ink-2);
+  font: 700 22px var(--label);
+}
+.two button[aria-selected='true'] {
+  border-color: var(--red);
+  color: var(--ink);
+}
+.copy {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 14px;
+  background: var(--tissue);
+  text-align: left;
+}
+.copy span {
+  font: 700 19px var(--label);
+}
+.copy code {
+  overflow-wrap: anywhere;
+  font: 400 15px/1.35 var(--hand);
+}
+.copy em {
+  color: var(--red-ink);
+  font-style: normal;
+  font-weight: 650;
+}
+.todo {
+  display: grid;
+  gap: 16px;
+}
+.todo li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+.todo span {
+  max-width: 34ch;
+}
+.slip__go {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin-top: 4px;
+}
+.quiet {
+  min-height: 44px;
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.stages {
+  display: grid;
+  gap: 18px;
+  margin-block: 8px;
+}
+.stages li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: var(--ink-2);
+  font-size: 20px;
+}
+.stages i {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 2.5px solid var(--rule);
+  border-radius: 50%;
+}
+.stages .is-now {
+  color: var(--ink);
+  font-weight: 650;
+}
+.stages .is-now i {
+  border-color: var(--red);
+  border-right-color: transparent;
+  animation: turn 0.9s linear infinite;
+}
+.stages .is-done {
+  color: var(--ink);
+}
+.stages .is-done i {
+  border-color: var(--moss);
+  background: var(--moss);
+  mask: none;
+  box-shadow: inset 0 0 0 5px var(--sheet);
+}
+
+/* One hole of the cabinet, looked into from the front */
+.hole {
+  max-width: 440px;
+  margin-inline: auto;
+}
+.hole__in {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(300px, 46svh, 430px);
+  overflow: hidden;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.45), transparent 13% 87%, rgb(0 0 0 / 0.45)), linear-gradient(rgb(0 0 0 / 0.6), transparent 34%), var(--hole);
+  border: 14px solid var(--violet);
+  border-bottom-width: 20px;
+  color: #b9a7bb;
+}
+.hole__letter {
+  position: absolute;
+  left: calc(50% - 135px);
+}
+.hole__tag {
+  position: relative;
+  display: grid;
+  width: fit-content;
+  max-width: 92%;
+  margin: -14px auto 0;
+  padding: 9px 18px;
+  background: var(--sheet);
+  box-shadow: 0 2px 5px rgb(36 16 38 / 0.4);
+  text-align: center;
+  font-size: 16px;
+}
+.hole__tag b {
+  overflow-wrap: anywhere;
+  font: 700 18px/1.25 var(--hand);
+}
+
+@media (max-width: 900px) {
+  .counter {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+  .slip {
+    min-height: 0;
+  }
+  .copy {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .copy span {
+    grid-column: 1 / -1;
+  }
+}

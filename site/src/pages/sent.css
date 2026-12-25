@@ -1,0 +1,80 @@
+.cabinet {
+  min-height: 100svh;
+  padding: calc(var(--edge) + 100px) calc(var(--edge) + var(--pad)) calc(var(--edge) + 46px);
+}
+.cabinet__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 28px;
+}
+.cabinet h1 {
+  font: 820 clamp(36px, 4.4vw, 66px)/0.96 var(--label);
+}
+.cabinet__why {
+  flex-basis: 100%;
+  color: var(--red-ink);
+  font-weight: 600;
+}
+.cabinet__holes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 12px;
+  margin-top: 30px;
+  padding: 14px;
+  background: var(--violet);
+}
+.cell {
+  display: flex;
+  flex-direction: column;
+}
+.cell__in {
+  position: relative;
+  display: grid;
+  place-items: end center;
+  height: 196px;
+  overflow: hidden;
+  padding-bottom: 12px;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.42), transparent 11% 89%, rgb(0 0 0 / 0.42)), linear-gradient(rgb(0 0 0 / 0.55), transparent 42%), var(--hole);
+}
+.cell .small {
+  width: min(92%, 262px);
+  height: 148px;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.cell:nth-child(3n + 1) .small {
+  rotate: -1.4deg;
+}
+.cell:nth-child(3n + 2) .small {
+  rotate: 1.1deg;
+}
+@media (hover: hover) {
+  .cell:hover .small {
+    transform: translateY(-7px);
+  }
+}
+.cell__tag {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  padding: 2px 14px;
+  background: var(--sheet);
+  font-size: 16px;
+}
+.cell__tag button,
+.cell__tag a {
+  display: grid;
+  align-items: center;
+  min-height: 44px;
+  color: var(--red-ink);
+  font-weight: 650;
+}
+.cell__tag button:disabled {
+  color: var(--ink-2);
+}
+.cell.is-empty .cell__in {
+  height: 100%;
+  min-height: 196px;
+}

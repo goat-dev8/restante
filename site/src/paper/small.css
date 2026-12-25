@@ -1,0 +1,42 @@
+.small {
+  position: relative;
+  display: grid;
+  align-content: end;
+  width: 270px;
+  height: 160px;
+  padding: 18px;
+  /* The edge is printed on, and the paper covers the middle. */
+  background:
+    linear-gradient(var(--tissue) 0 0) 8px 8px / calc(100% - 16px) calc(100% - 16px) no-repeat,
+    repeating-linear-gradient(122deg, var(--red) 0 11px, var(--tissue) 11px 17px, var(--violet) 17px 28px, var(--tissue) 28px 34px);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 10px 18px -8px rgb(0 0 0 / 0.5);
+  color: var(--ink);
+}
+.small__stamp {
+  position: absolute;
+  right: 16px;
+  top: 15px;
+  width: 54px;
+}
+.small__name {
+  font-family: var(--hand);
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.small__note {
+  overflow: hidden;
+  min-height: 22px;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-2);
+  font: 400 15px/22px var(--hand);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.small__mark {
+  position: absolute;
+  left: 16px;
+  top: 26px;
+  font-size: 22px;
+  transform: rotate(-7deg);
+}

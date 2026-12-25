@@ -4,7 +4,7 @@ export const world = {
   horizon: 'https://horizon-testnet.stellar.org',
   network: 'Test SDF Network ; September 2015',
   /** Holds the money and hands it over. */
-  counter: 'CDOFOONT5SKCMI5IVI2OXAUJNA5QQP5EGVICOSUMRK4MVN6EIFHRXUEF',
+  counter: (import.meta.env.VITE_COUNTER as string | undefined) ?? 'CALKFYY5HFQJ5VQ2WNPCEBPA6TKKLDSZ4UQFSP4S4HMEW44WYB2YK4PD',
   /** Reads certificates. */
   clerk: 'CCQHWYQ6MBI47KM7QQQ7AQGFIG2OB4TB7CWB5FSG5V4C3UCHPPP3NNSD',
   /** Circle's dollar on the test network. */

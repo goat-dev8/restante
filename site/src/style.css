@@ -206,3 +206,24 @@ svg {
   mix-blend-mode: multiply;
   filter: url(#ink);
 }
+
+@media (max-width: 560px) {
+  .head {
+    inset-inline: calc(var(--edge) + 14px);
+    gap: 6px;
+  }
+  .brand {
+    gap: 7px;
+    font-size: 25px;
+  }
+  .brand svg {
+    width: 32px;
+  }
+  .ways {
+    gap: 0;
+  }
+  .ways a {
+    padding: 0 10px;
+    font-size: 20px;
+  }
+}
