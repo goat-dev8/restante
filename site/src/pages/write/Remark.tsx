@@ -60,7 +60,11 @@ export function Remark({
       </p>
     );
   if (now.at === 'posted' && now.why)
-    return <p className="no">{now.why} The letter is still in the account of the website.</p>;
+    return (
+      <p className="no">
+        {now.why} {now.unsure ? '' : 'The letter is still in the account of the website.'}
+      </p>
+    );
   if (now.at === 'posted') {
     if (now.p.number === null)
       return <p>It is theirs. The owner of this website has shown their papers here before.</p>;

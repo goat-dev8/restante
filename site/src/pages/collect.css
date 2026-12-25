@@ -252,3 +252,12 @@
     animation: none;
   }
 }
+.own__sure {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 18px;
+  background: var(--tissue);
+  overflow-wrap: anywhere;
+}

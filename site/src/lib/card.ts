@@ -24,6 +24,7 @@ import {
   prepare,
   refusalOf,
   rehearse,
+  sentBefore,
   server,
   submit,
 } from './stellar';
@@ -53,7 +54,8 @@ export function adopt(id: string, key: string): Card {
   if (!StrKey.isValidEd25519SecretSeed(key))
     throw new No('That is not the key of a card. It starts with S and has 56 letters.');
   const card = { id, key, at: Date.now() };
-  if (!cards().some((c) => c.id === id)) keepCard(card);
+  // The owner may have given the same card a new key.
+  write([card, ...cards().filter((c) => c.id !== id)]);
   return card;
 }
 /** Forgets a card that was never made, or one that is empty. */
@@ -144,6 +146,8 @@ async function use(payer: Signer, card: Card, site: string, amount: number): Pro
       .setTimeout(90)
       .build();
   const plain = await build();
+  const before = await sentBefore<null>(payer, plain);
+  if (before) return before.tx;
   const first = await rehearse(plain);
   // The holder signs for this payment and for nothing that a server puts in its place.
   for (const entry of first.result!.auth) mustBe(entry, (plain.operations[0] as Operation.InvokeHostFunction).func);

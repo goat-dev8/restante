@@ -81,7 +81,7 @@ export function After({ now, p, onBack, onAgain }: { now: Now; p: Posted; onBack
           Write another
         </button>
       )}
-      {held && !p.firm && (
+      {held && !p.firm && !('unsure' in now && now.unsure) && (
         <button type="button" className="label" onClick={onBack} disabled={now.at === 'returning'}>
           {now.at === 'returning' ? 'One moment' : 'Return to sender'}
         </button>

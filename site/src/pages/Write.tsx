@@ -2,9 +2,9 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
-import { forget, keep, type Posted } from '../lib/drawer';
+import { forget, keep, posted, type Posted } from '../lib/drawer';
 import { mistakenFor, readAddress, someShop } from '../lib/names';
-import { live, practice } from '../lib/world';
+import { clock, live, practice } from '../lib/world';
 import { Unsure, inWords } from '../lib/words';
 import { Postmark } from '../paper/Postmark';
 import { Stamp } from '../paper/Stamp';
@@ -61,8 +61,12 @@ function useSize() {
 export function Write() {
   const [params] = useSearchParams();
   const [d, setD] = useState(() => begun(params));
-  const put = (more: Partial<Draft>) => setD((x) => ({ ...x, ...more }));
   const [now, setNow] = useState<Now>({ at: 'writing' });
+  const put = (more: Partial<Draft>) => {
+    setD((x) => ({ ...x, ...more }));
+    // What went wrong with the last envelope says nothing about this one, and must not hide what does.
+    setNow((n) => (n.at === 'failed' ? { at: 'writing' } : n));
+  };
   const [seen, setSeen] = useState<Seen | null>(null);
   const [round, setRound] = useState(0);
   const [sure, setSure] = useState('');
@@ -140,7 +144,7 @@ export function Write() {
 
   const send = async (e: FormEvent) => {
     e.preventDefault();
-    if (locked || (now.at === 'failed' && now.unsure)) return;
+    if (locked) return;
     if (!ready) {
       // The button is never silent: it leads to what is missing, and the line below says what that is.
       if (!name) setHint(true);
@@ -149,6 +153,22 @@ export function Write() {
       return;
     }
     if (live && !purse.id) return setWallets(true);
+    // The very same letter may be on its way, from before a reload or a dead line. Then it is asked about, not sent again.
+    const twin = posted().find(
+      (x) => x.open && x.name === name && x.amount === d.value && x.note === d.note.trim() && !x.index,
+    );
+    if (twin) {
+      setNow({ at: 'posting', wallet: false });
+      await import('../lib/mine').then((m) => m.clearUp()).catch(() => {});
+      const known = posted().find((x) => x.tx === twin.tx && x.name === name);
+      if (known?.open)
+        return setNow({
+          at: 'failed',
+          unsure: true,
+          why: `You sent exactly this on ${clock(twin.at)}, and the network has not said yet whether it arrived. So it was not sent again.`,
+        });
+      if (known && !known.lost) return setNow({ at: 'posted', p: known });
+    }
     setNow({ at: 'posting', wallet: !purse.id });
     const until = d.firm && !claimed ? Date.now() + PROMISE : 0;
     let p: Posted = { name, amount: d.value, note: d.note.trim(), at: Date.now(), tx: '', number: null, firm: until };
@@ -183,8 +203,8 @@ export function Write() {
       purse.look();
       setNow({ at: 'returned', p: home });
     } catch (err) {
-      // It is still in the account of the website, and the page says so.
-      setNow({ at: 'posted', p, why: inWords(err, 'box') });
+      // It is still in the account of the website, and the page says so, unless nobody knows.
+      setNow({ at: 'posted', p, why: inWords(err, 'box'), unsure: err instanceof Unsure });
     }
   };
   const again = () => {

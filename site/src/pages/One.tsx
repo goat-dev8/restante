@@ -75,7 +75,7 @@ export default function One() {
                 be worth nothing.
               </p>
             )}
-            {!live && !l.back && (
+            {!live && !l.back && l.dollars && (
               <p>These are test dollars. They are worth nothing, and the way to collect them is the real one.</p>
             )}
             <dl className="facts">

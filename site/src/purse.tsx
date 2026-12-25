@@ -17,9 +17,14 @@ const Shelf = createContext<Purse | null>(null);
 const SHELF = 'restante.purse';
 
 type Kept = { id: string; kind: Kind };
+const KINDS: Kind[] = ['varial', 'albedo', 'test'];
 const read = (): Kept | null => {
   try {
-    return JSON.parse(localStorage.getItem(SHELF) ?? 'null') as Kept | null;
+    const kept = JSON.parse(localStorage.getItem(SHELF) ?? 'null') as { id: string; kind: string } | null;
+    if (!kept) return null;
+    // The extension has changed its name since somebody was here last.
+    const kind = KINDS.find((k) => k === (kept.kind === 'freighter' ? 'varial' : kept.kind));
+    return kind ? { id: kept.id, kind } : null;
   } catch {
     return null;
   }

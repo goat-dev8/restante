@@ -200,7 +200,7 @@ function Answer({ b, file, again }: { b: Bill; file: File_; again: () => void })
       </span>
       <div>
         <h2>
-          <b>{seen.shown || b.site}</b> sent this
+          <b>{seen.name === b.site ? seen.shown : b.site}</b> sent this
         </h2>
         <p className="answer__sum">
           {b.dollars ? money(b.amount) : `${b.amount} of another token`}

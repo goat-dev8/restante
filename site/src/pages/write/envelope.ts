@@ -9,7 +9,7 @@ import { VALUES } from '../../paper/Stamp';
 export type Now =
   | { at: 'writing' }
   | { at: 'posting'; wallet: boolean }
-  | { at: 'posted'; p: Posted; why?: string }
+  | { at: 'posted'; p: Posted; why?: string; unsure?: boolean }
   | { at: 'returning'; p: Posted }
   | { at: 'returned'; p: Posted }
   | { at: 'failed'; why: string; unsure?: boolean };

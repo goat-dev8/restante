@@ -233,17 +233,9 @@ export function SiteAccount({
             type="button"
             className="label"
             disabled={!!say.busy || next.length !== 56}
-            onClick={() =>
-              sure === next
-                ? void run('move', `${name} belongs to ${cut(next)} now.`, () => handOn(next))
-                : setSure(next)
-            }
+            onClick={() => setSure(sure === next ? '' : next)}
           >
-            {say.busy === 'move'
-              ? 'Handing over'
-              : sure === next && next
-                ? `Yes, hand over ${name} and ${money(dollars)}`
-                : 'Hand it to them'}
+            {say.busy === 'move' ? 'Handing over' : sure === next && next ? 'No, keep it' : 'Hand it to them'}
           </button>
           <button
             type="button"
@@ -260,6 +252,25 @@ export function SiteAccount({
             {say.busy === 'release' ? 'One moment' : 'Stop using it here'}
           </button>
         </div>
+        {/* In another place than the first button, so that a double click can never give a website away. */}
+        {sure === next && next && !say.busy && (
+          <div className="own__sure">
+            <p>
+              Compare all 56 letters. This gives <b>{name}</b> to:
+            </p>
+            <p className="num">{next}</p>
+            <button
+              type="button"
+              className="label is-red"
+              onClick={() => (
+                setSure(''),
+                void run('move', `${name} belongs to ${cut(next)} now.`, () => handOn(next))
+              )}
+            >
+              Yes, hand over {name} and {money(dollars)}
+            </button>
+          </div>
+        )}
       </details>
     </div>
   );

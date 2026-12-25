@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 
 import type { Card, Line, Rule } from '../lib/card';
 import { look } from '../lib/check';
 import { clock, cut, live, money, seeContract, seeTx } from '../lib/world';
-import { inWords } from '../lib/words';
+import { Unsure, inWords } from '../lib/words';
 import { usePurse } from '../purse';
 import './card.css';
 import { Copy } from '../paper/copy';
@@ -26,17 +26,20 @@ export default function CardPage() {
   const [card, setCard] = useState<Card | null | undefined>(undefined);
   const [state, setState] = useState<{ lines: Line[]; dollars: number } | null>(null);
   const [why, setWhy] = useState('');
+  const latest = useRef('');
   const read = useCallback(async (id: string) => {
     const k = await import('../lib/card');
     const [lines, dollars] = await Promise.all([k.linesOf(id), k.inCard(id)]);
-    setState({ lines, dollars });
+    // The answer about one card may come after another was chosen.
+    if (latest.current === id) setState({ lines, dollars });
   }, []);
   useEffect(() => {
     document.title = 'Card | Restante';
     void import('../lib/card').then((k) => (setCards(k.cards()), setCard(k.cards()[0] ?? null)));
   }, []);
   useEffect(() => {
-    if (card) read(card.id).catch(async (e: unknown) => setWhy(inWords(e)));
+    latest.current = card?.id ?? '';
+    if (card) read(card.id).catch((e: unknown) => latest.current === card.id && setWhy(inWords(e)));
   }, [card, read]);
   return (
     <main className="desk">
@@ -251,7 +254,7 @@ function Given({ onGiven }: { onGiven: (c: Card) => void }) {
   );
 }
 
-type Said = { mark: 'Paid' | 'Refused'; text: string; tx?: string };
+type Said = { mark: 'Paid' | 'Refused' | 'Not known yet'; text: string; tx?: string };
 
 function Mine({
   card,
@@ -293,7 +296,7 @@ function Mine({
       setSaid({ mark: 'Paid', text: `${money(Number(amount))} is in the account of ${site}.`, tx });
       await refresh();
     } catch (err) {
-      setSaid({ mark: 'Refused', text: inWords(err) });
+      setSaid({ mark: err instanceof Unsure ? 'Not known yet' : 'Refused', text: inWords(err) });
     }
     setBusy('');
   };
