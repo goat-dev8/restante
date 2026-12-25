@@ -458,9 +458,10 @@ fn a_new_owner_waits_and_the_account_is_locked_until_then() {
 fn the_keeper_ends_a_change_by_proving_it_again() {
     let t = office();
     let (owner, thief) = (t.someone(), t.someone());
-    t.claim(SHOP, &owner);
+    let since = t.claim(SHOP, &owner).since;
     t.claim(SHOP, &thief);
-    t.claim(SHOP, &owner);
+    let r = t.claim(SHOP, &owner);
+    assert_eq!((r.since, r.proved, r.next, r.asked), (since, t.now(), None, 0));
     assert_eq!(t.desk.resolve(&t.s(SHOP)), Some(owner.clone()));
     assert_eq!(t.own(SHOP).state().keeper, Some(owner));
     t.later(WAIT);
@@ -478,6 +479,32 @@ fn proving_it_twice_does_not_make_the_new_owner_wait_longer() {
     t.later(4 * DAY);
     t.desk.settle(&t.s(SHOP));
     assert_eq!(t.desk.resolve(&t.s(SHOP)), Some(new));
+}
+
+#[test]
+fn a_keeper_whose_website_was_stolen_can_object_once() {
+    let t = office();
+    let (owner, thief, name) = (t.someone(), t.someone(), t.s(SHOP));
+    t.claim(SHOP, &owner);
+    assert_eq!(t.desk.try_object(&name), Err(Ok(Error::Nothing)));
+    let asked = t.claim(SHOP, &thief).asked;
+    t.nobody_signs();
+    assert!(t.desk.try_object(&name).is_err());
+    t.env.mock_all_auths();
+    assert_eq!(t.desk.object(&name), asked + 4 * WAIT);
+    assert_eq!(t.env.auths()[0].0, owner);
+    assert_eq!(t.desk.try_object(&name), Err(Ok(Error::Objected)));
+    // The thief shows papers again and again, and gains nothing by it. Neither does the owner's objection last for ever.
+    t.later(2 * WAIT);
+    assert_eq!(t.claim(SHOP, &thief).at, asked + 4 * WAIT);
+    assert_eq!(t.desk.try_settle(&name), Err(Ok(Error::TooEarly)));
+    t.later(2 * WAIT);
+    t.desk.settle(&name);
+    let r = t.desk.record(&name).unwrap();
+    assert_eq!((r.keeper, r.proved, r.asked, r.at), (thief, asked, 0, 0));
+    // A new change can be objected to again.
+    t.claim(SHOP, &owner);
+    t.desk.object(&name);
 }
 
 #[test]
@@ -638,8 +665,12 @@ fn everything_is_announced() {
     t.later(WAIT);
     t.desk.settle(&name);
     says!(crate::Moved { site: site.clone(), keeper: b.clone(), name: name.clone() });
+    let own = t.own(SHOP).address;
     t.desk.release(&name);
+    let heard = t.env.events().all();
     says!(crate::Released { site, keeper: b, name });
+    let last = heard.filter_by_contract(&own);
+    assert_eq!(last.events(), [pobox::Locked {}.to_xdr(&t.env, &own)], "giving a website back locks its account");
 }
 
 #[test]

@@ -72,6 +72,8 @@ pub enum Error {
     BadToken = 14,
     /// The website cannot be kept by its own account, or by this contract.
     BadKeeper = 15,
+    /// The keeper has objected to this change before.
+    Objected = 16,
 }
 
 /// What is known about one web address, once somebody has claimed it.
@@ -87,8 +89,9 @@ pub struct Record {
     pub proved: u64,
     /// When the last certificate shown for this address was made. The next one has to be newer, so each works once.
     pub paper: u64,
-    /// Somebody else has proved the address, and takes over at `at` unless the keeper proves it again.
+    /// Somebody else has proved the address at `asked`, and takes over at `at` unless the keeper proves it again.
     pub next: Option<Address>,
+    pub asked: u64,
     pub at: u64,
 }
 
@@ -146,7 +149,7 @@ pub struct Claimed {
     pub name: String,
 }
 
-/// Somebody else proved the website. The keeper has until `at` to prove it again.
+/// Somebody else proved the website, or the keeper objected to that. The keeper has until `at` to prove it again.
 #[contractevent]
 pub struct Contested {
     #[topic]
@@ -257,8 +260,16 @@ impl Counter {
         let text = Self::message(env.clone(), name.clone(), keeper.clone(), env.crypto().sha256(&cert).into());
         env.crypto().secp256r1_verify(&paper.key, &env.crypto().sha256(&text), &low(&env, &sig));
 
-        let mine =
-            Record { name, keeper: keeper.clone(), since: now, proved: now, paper: paper.from, next: None, at: 0 };
+        let mine = Record {
+            name,
+            keeper: keeper.clone(),
+            since: now,
+            proved: now,
+            paper: paper.from,
+            next: None,
+            asked: 0,
+            at: 0,
+        };
         let next = match known {
             None => mine,
             // The same keeper once more, or the last one gave it back and nobody is left to ask.
@@ -267,7 +278,7 @@ impl Counter {
             Some(r) if r.next.as_ref() == Some(&keeper) => Record { paper: paper.from, ..r },
             Some(r) => {
                 let wait: u64 = store.get(&Key::Wait).unwrap();
-                Record { paper: paper.from, next: Some(keeper), at: now + wait, ..r }
+                Record { paper: paper.from, next: Some(keeper), asked: now, at: now + wait, ..r }
             }
         };
         save(&env, &site, &next);
@@ -291,6 +302,24 @@ impl Counter {
         b
     }
 
+    /// The keeper says that the new papers are not theirs, for example because somebody broke into the website. This makes
+    /// the waiting time four times as long, which should be enough to get the website back. It works once for a change,
+    /// so a former owner cannot keep a website for ever.
+    pub fn object(env: Env, name: String) -> Result<u64, Error> {
+        let site = site(&env, &name)?;
+        let mut r = record(&env, &site).ok_or(Error::Unclaimed)?;
+        r.keeper.require_auth();
+        let wait: u64 = env.storage().instance().get(&Key::Wait).unwrap();
+        let next = r.next.clone().ok_or(Error::Nothing)?;
+        if r.at != r.asked + wait {
+            return Err(Error::Objected);
+        }
+        r.at = r.asked + 4 * wait;
+        save(&env, &site, &r);
+        Contested { site, keeper: r.keeper, name, next, at: r.at }.publish(&env);
+        Ok(r.at)
+    }
+
     /// Finishes a change of owner after its waiting time. Anyone may call this.
     pub fn settle(env: Env, name: String) -> Result<(), Error> {
         let site = site(&env, &name)?;
@@ -299,9 +328,7 @@ impl Counter {
         if env.ledger().timestamp() < r.at {
             return Err(Error::TooEarly);
         }
-        // The new owner proved the website when the change began.
-        let wait: u64 = env.storage().instance().get(&Key::Wait).unwrap();
-        (r.proved, r.at) = (r.at - wait, 0);
+        (r.proved, r.asked, r.at) = (r.asked, 0, 0);
         r.keeper = keeper.clone();
         save(&env, &site, &r);
         Moved { site, keeper, name }.publish(&env);
@@ -331,7 +358,7 @@ impl Counter {
         let mut r = record(&env, &site).filter(|r| r.proved != 0).ok_or(Error::Unclaimed)?;
         r.keeper.require_auth();
         // The record stays, so that an old certificate never works again.
-        (r.proved, r.next, r.at) = (0, None, 0);
+        (r.proved, r.next, r.asked, r.at) = (0, None, 0, 0);
         save(&env, &site, &r);
         Released { site, keeper: r.keeper, name }.publish(&env);
         Ok(())

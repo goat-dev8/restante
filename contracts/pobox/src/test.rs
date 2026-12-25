@@ -50,6 +50,9 @@ impl Counter {
     pub fn note(env: Env, pobox: Address, from: Address, token: Address, amount: i128) -> Option<u32> {
         PoboxClient::new(&env, &pobox).note(&from, &token, &amount, &String::from_str(&env, "hello"), &0)
     }
+    pub fn firm(env: Env, pobox: Address, from: Address, token: Address, amount: i128, firm: u64) -> Option<u32> {
+        PoboxClient::new(&env, &pobox).note(&from, &token, &amount, &String::from_str(&env, ""), &firm)
+    }
     pub fn lock(env: Env, pobox: Address) {
         PoboxClient::new(&env, &pobox).lock();
     }
@@ -271,4 +274,22 @@ fn it_tells_what_happens_to_it() {
     assert_eq!(heard(), std::vec![crate::Given { keeper: w.owner.clone(), until: 2_000 }.to_xdr(&w.env, &w.pobox)]);
     w.counter.lock(&w.pobox);
     assert_eq!(heard(), std::vec![crate::Locked {}.to_xdr(&w.env, &w.pobox)]);
+}
+
+#[test]
+fn only_the_sender_recalls_a_letter_and_only_when_they_said_they_might() {
+    let w = world();
+    let (pobox, from) = (PoboxClient::new(&w.env, &w.pobox), Address::generate(&w.env));
+    w.counter.note(&w.pobox, &from, &w.money.address, &5);
+    w.counter.firm(&w.pobox, &from, &w.money.address, &6, &1_500);
+    assert!(pobox.try_recall(&0).is_err(), "nobody signed");
+    w.env.mock_all_auths();
+    pobox.recall(&0);
+    assert_eq!(w.env.auths()[0].0, from);
+    assert_eq!(pobox.try_recall(&1), Err(Ok(Error::TooEarly)));
+    w.env.ledger().set_timestamp(1_499);
+    assert_eq!(pobox.try_recall(&1), Err(Ok(Error::TooEarly)));
+    w.env.ledger().set_timestamp(1_500);
+    pobox.recall(&1);
+    assert_eq!(w.money.balance(&from), 11);
 }
