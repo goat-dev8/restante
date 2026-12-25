@@ -1,0 +1,35 @@
+{
+  "name": "restante",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite --port 4300",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4301",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource-variable/sofia-sans": "5.3.1",
+    "@fontsource-variable/sofia-sans-extra-condensed": "5.3.1",
+    "@fontsource/courier-prime": "5.3.1",
+    "@stellar/stellar-sdk": "17.5.0",
+    "framer-motion": "15.0.3",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "react-router-dom": "7.18.8"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/react": "18.3.33",
+    "@types/react-dom": "18.3.7",
+    "@vitejs/plugin-react": "6.4.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

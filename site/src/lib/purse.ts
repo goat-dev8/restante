@@ -1,0 +1,60 @@
+import { Account, Asset, Keypair, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
+
+import { submit } from './stellar';
+import { world } from './world';
+
+/**
+ * A wallet for somebody who has none. Its key is made in this browser and kept in this browser, with test money only.
+ * That would be careless with real money, and the page says so.
+ */
+const SHELF = 'restante.wallet';
+const dollar = new Asset('USDC', world.dollarBy);
+
+type Line = { asset_type: string; asset_code?: string; asset_issuer?: string; balance: string };
+const isDollar = (l: Line) => l.asset_code === 'USDC' && l.asset_issuer === world.dollarBy;
+
+async function read(id: string): Promise<{ sequence: string; balances: Line[] } | null> {
+  const r = await fetch(`${world.horizon}/accounts/${id}`, { signal: AbortSignal.timeout(20_000) });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`network ${r.status}`);
+  return r.json();
+}
+
+export const toUnits = (n: number) => BigInt(Math.round(n * 1e7));
+export const fromUnits = (n: bigint | string) => Number(n) / 1e7;
+
+export function kept(): Keypair | null {
+  try {
+    const s = localStorage.getItem(SHELF);
+    return s ? Keypair.fromSecret(s) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function dollarsIn(id: string): Promise<number | null> {
+  const a = await read(id);
+  const line = a?.balances.find(isDollar);
+  return line ? Number(line.balance) : null;
+}
+
+/** Opens a wallet, or finds the one from last time, and sees to it that there are test dollars in it. */
+export async function openPurse(): Promise<Keypair> {
+  const key = kept() ?? Keypair.random();
+  const me = key.publicKey();
+  let a = kept() ? await read(me) : null;
+  if (!a) {
+    const r = await fetch(`https://friendbot.stellar.org/?addr=${me}`, { signal: AbortSignal.timeout(30_000) });
+    if (!r.ok && r.status !== 400) throw new Error(`network ${r.status}`);
+    a = await read(me);
+  }
+  localStorage.setItem(SHELF, key.secret());
+  if (!a) throw new Error('network 404');
+  if (Number(a.balances.find(isDollar)?.balance ?? 0) >= 20) return key;
+  // Test coins are free. Some of them buy test dollars on the test market.
+  const t = new TransactionBuilder(new Account(me, a.sequence), { fee: '20000', networkPassphrase: world.network }).setTimeout(90);
+  if (!a.balances.some(isDollar)) t.addOperation(Operation.changeTrust({ asset: dollar }));
+  t.addOperation(Operation.pathPaymentStrictSend({ sendAsset: Asset.native(), sendAmount: '60', destination: me, destAsset: dollar, destMin: '1', path: [] }));
+  await submit(key, t.build());
+  return key;
+}

@@ -1,0 +1,27 @@
+[workspace]
+resolver = "2"
+members = ["webcert", "clerk", "pobox", "counter"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+soroban-sdk = "30.1.0"
+sha2 = { version = "0.10", default-features = false }
+
+[profile.release]
+opt-level = 3
+overflow-checks = true
+debug = 0
+strip = "symbols"
+debug-assertions = false
+panic = "abort"
+codegen-units = 1
+lto = true
+
+# The tests check real signatures, which is slow without this.
+[profile.test]
+opt-level = 2

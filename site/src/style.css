@@ -1,0 +1,208 @@
+/* The window is an envelope: cold airmail tissue, a printed edge, violet stamping ink and one red. */
+:root {
+  --tissue: #e9ece8;
+  --tissue-2: #dce1dc;
+  --sheet: #fbfcfa;
+  --ink: #241026;
+  --ink-2: #5b4a5e;
+  --violet: #4a1d50;
+  --red: #e2401b;
+  --red-ink: #a92708;
+  --moss: #0b5f51;
+  --rule: #b4bcb5;
+  --hole: #1d0b1f;
+
+  --hand: 'Courier Prime', 'Courier New', monospace;
+  --form: 'Sofia Sans Variable', system-ui, sans-serif;
+  --label: 'Sofia Sans Extra Condensed Variable', 'Arial Narrow', sans-serif;
+
+  --edge: clamp(12px, 1.5vw, 22px);
+  --pad: clamp(20px, 4.4vw, 76px);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  background: var(--tissue);
+  color: var(--ink);
+  font: 450 18px/1.5 var(--form);
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  min-height: 100svh;
+}
+h1,
+h2,
+h3,
+p,
+ol,
+ul,
+dl,
+dd,
+figure {
+  margin: 0;
+  padding: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+a {
+  color: inherit;
+  text-decoration-color: var(--red);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+:focus-visible {
+  outline: 3px solid var(--violet);
+  outline-offset: 4px;
+  border-radius: 3px;
+}
+svg {
+  display: block;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* The printed edge runs around the window itself, whatever is on the page. */
+.edge {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  background: repeating-linear-gradient(122deg, var(--red) 0 26px, var(--tissue) 26px 40px, var(--violet) 40px 66px, var(--tissue) 66px 80px);
+  /* A frame: everything except the middle. */
+  mask:
+    linear-gradient(#000 0 0) top / 100% var(--edge) no-repeat,
+    linear-gradient(#000 0 0) bottom / 100% var(--edge) no-repeat,
+    linear-gradient(#000 0 0) left / var(--edge) 100% no-repeat,
+    linear-gradient(#000 0 0) right / var(--edge) 100% no-repeat;
+}
+
+/* What is printed on the paper before anybody writes on it. */
+.head {
+  position: absolute;
+  z-index: 5;
+  inset: calc(var(--edge) + clamp(14px, 2vw, 30px)) calc(var(--edge) + var(--pad)) auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  text-decoration: none;
+  font: 800 30px/1 var(--label);
+  letter-spacing: 0.01em;
+}
+.brand svg {
+  width: 38px;
+}
+.ways {
+  display: flex;
+  gap: 4px;
+}
+.ways a {
+  display: grid;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 13px;
+  text-decoration: none;
+  font: 700 21px/1 var(--label);
+  letter-spacing: 0.015em;
+  border-radius: 4px;
+}
+.ways a:hover {
+  text-decoration: underline;
+}
+.ways a[aria-current='page'] {
+  background: var(--ink);
+  color: var(--sheet);
+}
+
+/* Buttons are paper labels with a gummed edge. One is red: the next thing to do. */
+.label {
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 22px;
+  border: 2px solid var(--ink);
+  border-radius: 5px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: 750 23px/1.05 var(--label);
+  letter-spacing: 0.015em;
+  text-align: center;
+  text-decoration: none;
+  transition: transform 0.16s, box-shadow 0.16s;
+}
+@media (hover: hover) {
+  .label:not(:disabled):hover {
+    transform: translate(-1px, -3px) rotate(-0.6deg);
+    box-shadow: 2px 5px 0 rgb(36 16 38 / 0.22);
+  }
+}
+.label:active:not(:disabled) {
+  transform: translate(0, 1px);
+  box-shadow: none;
+}
+.label.is-red {
+  border-color: var(--red-ink);
+  background: var(--red-ink);
+  color: #fff;
+}
+.label:disabled {
+  border-color: var(--rule);
+  background: transparent;
+  color: var(--ink-2);
+}
+.no {
+  color: var(--red-ink);
+  font-weight: 600;
+}
+
+/* Rubber stamps: uneven ink, never quite straight. */
+.rubber {
+  display: inline-block;
+  padding: 0.16em 0.42em 0.1em;
+  border: 0.11em solid currentColor;
+  border-radius: 0.16em;
+  color: var(--red-ink);
+  font: 850 clamp(26px, 3vw, 44px)/1 var(--label);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  mix-blend-mode: multiply;
+  filter: url(#ink);
+}

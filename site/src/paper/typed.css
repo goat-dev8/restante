@@ -1,0 +1,61 @@
+.typed {
+  position: relative;
+  display: block;
+  width: 100%;
+  font-family: var(--hand);
+  font-weight: 700;
+  line-height: 1.16;
+  letter-spacing: 0;
+  white-space: pre;
+  cursor: text;
+}
+.typed input {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: inherit;
+  line-height: inherit;
+  /* The struck letters are drawn below. The field keeps the caret, the selection and the keyboard. */
+  color: transparent;
+  caret-color: var(--red);
+}
+.typed input::selection {
+  background: rgb(226 64 27 / 0.28);
+}
+.typed .struck,
+.typed__ghost {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+.typed__ghost {
+  color: #6f7a71;
+}
+.struck {
+  color: var(--ink);
+}
+.struck > span {
+  display: inline-block;
+  opacity: var(--k);
+  transform: translateY(var(--y)) rotate(var(--r));
+  animation: strike 0.11s ease-out;
+}
+@keyframes strike {
+  from {
+    transform: translateY(-0.12em) scale(1.12);
+    opacity: 0.2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .struck > span {
+    animation: none;
+  }
+}

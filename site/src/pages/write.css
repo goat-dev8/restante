@@ -1,0 +1,361 @@
+.envelope {
+  position: relative;
+  min-height: 100svh;
+  padding: var(--edge);
+  /* The faint print inside a security envelope, showing through the paper. */
+  background:
+    repeating-linear-gradient(58deg, transparent 0 7px, rgb(74 29 80 / 0.022) 7px 8px),
+    repeating-linear-gradient(-58deg, transparent 0 7px, rgb(74 29 80 / 0.022) 7px 8px),
+    var(--tissue);
+}
+.envelope__in {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-rows: auto 1fr auto;
+  gap: 0 26px;
+  min-height: calc(100svh - 2 * var(--edge));
+  padding: clamp(92px, 12svh, 132px) var(--pad) clamp(26px, 4.4svh, 46px);
+}
+.envelope h1 {
+  max-width: 11ch;
+  font: 820 clamp(40px, 5.6vw, 84px)/0.92 var(--label);
+  letter-spacing: -0.005em;
+}
+
+/* Stamps: a small sheet to choose from, and the corner where one goes. */
+.postage {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+}
+.postage button {
+  position: relative;
+  width: clamp(60px, 5.2vw, 78px);
+  transition: transform 0.18s, opacity 0.18s;
+}
+.postage button[aria-checked='true'] {
+  opacity: 0.32;
+}
+@media (hover: hover) {
+  .postage button[aria-checked='false']:hover {
+    transform: translateY(-6px) rotate(-2deg);
+  }
+}
+.corner {
+  position: relative;
+  grid-column: 3;
+  justify-self: end;
+  width: clamp(112px, 11vw, 168px);
+  aspect-ratio: 120 / 148;
+}
+.corner__place {
+  position: absolute;
+  inset: 6px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--rule);
+  color: var(--ink-2);
+  font: 650 18px var(--label);
+}
+.corner__stamp {
+  position: absolute;
+  inset: 0;
+}
+.corner__mark {
+  position: absolute;
+  z-index: 3;
+  right: -14%;
+  top: 28%;
+  width: 262%;
+  color: var(--ink);
+  pointer-events: none;
+}
+.postmark {
+  width: 100%;
+  mix-blend-mode: multiply;
+  filter: url(#ink);
+  opacity: 0.9;
+}
+
+/* The address, in the middle, as big as it goes */
+.address {
+  grid-column: 1 / -1;
+  align-self: center;
+  width: min(100%, 1080px);
+  margin-inline: auto;
+  padding-block: clamp(14px, 3svh, 34px);
+}
+.address__to {
+  font: 650 clamp(20px, 1.9vw, 27px)/1.2 var(--label);
+}
+.address__line {
+  position: relative;
+  border-bottom: 2px solid var(--ink);
+}
+.address__line .typed {
+  filter: url(#type);
+}
+.address__line:focus-within {
+  border-bottom-color: var(--red);
+  box-shadow: 0 2px 0 var(--red);
+}
+.address__line.is-note {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+  border-bottom: 1.5px solid var(--rule);
+}
+.address__line.is-note > span:first-child {
+  font: 650 22px var(--label);
+}
+.address__say {
+  position: relative;
+  min-height: 60px;
+  margin-top: 14px;
+  font-size: 19px;
+}
+.address__say .rubber {
+  position: absolute;
+  right: 2%;
+  top: -92px;
+  transform: rotate(-7deg);
+  animation: thump 0.2s cubic-bezier(0.3, 0, 1, 0.7);
+}
+@keyframes thump {
+  from {
+    transform: rotate(-11deg) scale(1.6);
+    opacity: 0;
+  }
+}
+
+/* The bottom edge */
+.foot {
+  align-self: end;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 18px 44px;
+  font-size: 17px;
+  line-height: 1.35;
+}
+.from {
+  display: flex;
+  gap: 12px;
+}
+.from b {
+  font: 750 21px/1.15 var(--label);
+}
+.box {
+  display: grid;
+  gap: 7px;
+  min-height: 48px;
+  color: var(--ink-2);
+  text-align: left;
+}
+.box svg {
+  width: 252px;
+  height: 25px;
+  fill: var(--red);
+}
+.box b {
+  color: var(--ink);
+  font: 700 17px var(--hand);
+}
+.box:hover span {
+  text-decoration: underline;
+}
+.act {
+  grid-column: 2 / -1;
+  justify-self: end;
+  align-self: end;
+}
+
+/* The hand stamp: the one red thing to press */
+.press {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(140px, 12vw, 176px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: #fff;
+  filter: drop-shadow(0 9px 0 #7d1b04) drop-shadow(0 16px 12px rgb(36 16 38 / 0.28));
+  transition: transform 0.12s, filter 0.12s;
+}
+.press svg {
+  position: absolute;
+  inset: 0;
+  fill: var(--red-ink);
+}
+.press__in {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+}
+.press text {
+  fill: #fff;
+  font: 700 15.5px var(--label);
+  letter-spacing: 0.06em;
+}
+.press span {
+  position: relative;
+  font: 820 28px/0.95 var(--label);
+}
+@media (hover: hover) {
+  .press:not(:disabled):hover svg {
+    transform: rotate(16deg);
+    transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+.press:active:not(:disabled) {
+  transform: translateY(8px);
+  filter: drop-shadow(0 1px 0 #7d1b04) drop-shadow(0 3px 3px rgb(36 16 38 / 0.3));
+}
+.press:disabled {
+  filter: none;
+}
+.press:disabled svg {
+  fill: #7b6b7c;
+}
+.press:focus-visible {
+  border-radius: 50%;
+}
+.is-posting .press svg {
+  fill: var(--red-ink);
+  animation: turn 7s linear infinite;
+}
+.is-posting .press i {
+  display: block;
+  width: 40px;
+  height: 28px;
+  border: 3px solid #fff;
+  border-radius: 3px;
+  background: linear-gradient(33deg, transparent 48%, #fff 49% 55%, transparent 56%) left / 50% 60% no-repeat, linear-gradient(-33deg, transparent 48%, #fff 49% 55%, transparent 56%) right / 50% 60% no-repeat;
+  animation: hop 0.8s ease-in-out infinite alternate;
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes hop {
+  to {
+    transform: translateY(-7px) rotate(-6deg);
+  }
+}
+.after {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.after p {
+  margin-right: 12px;
+  line-height: 1.4;
+}
+.returned {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.returned .rubber {
+  font-size: clamp(44px, 8.6vw, 128px);
+  opacity: 0.86;
+}
+.lost {
+  min-height: 100svh;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 22px;
+  padding: 120px var(--pad) 80px;
+}
+.lost h1 {
+  font: 820 clamp(44px, 6vw, 88px)/0.95 var(--label);
+}
+
+@media (max-width: 900px) {
+  .envelope__in {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 14px;
+  }
+  .envelope h1 {
+    font-size: clamp(36px, 9.6vw, 62px);
+  }
+  .postage {
+    grid-area: 2 / 1 / auto / -1;
+    margin-top: 16px;
+    align-self: start;
+  }
+  .postage button {
+    width: 62px;
+  }
+  .corner {
+    grid-area: 1 / 2;
+    width: clamp(96px, 26vw, 160px);
+  }
+  .address {
+    grid-row: 3;
+  }
+  .foot {
+    grid-row: 4;
+    gap: 16px 24px;
+  }
+  .act {
+    grid-row: 4;
+    grid-column: 2;
+  }
+  .press {
+    width: 128px;
+  }
+  .address__say .rubber {
+    top: -76px;
+    font-size: 28px;
+  }
+}
+@media (max-width: 560px) {
+  .foot {
+    grid-column: 1;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .box svg {
+    width: 168px;
+  }
+  .after {
+    grid-column: 1 / -1;
+  }
+  .is-posted .act,
+  .is-returning .act,
+  .is-returned .act {
+    grid-row: 5;
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    margin-top: 18px;
+  }
+  .after {
+    justify-content: stretch;
+  }
+  .after p {
+    flex-basis: 100%;
+  }
+  .after .label {
+    flex: 1;
+  }
+  .corner__mark {
+    width: 220%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .address__say .rubber,
+  .is-posting .press svg,
+  .is-posting .press i {
+    animation: none;
+  }
+}

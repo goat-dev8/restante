@@ -1,0 +1,22 @@
+[package]
+name = "counter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk.workspace = true
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+clerk = { path = "../clerk" }
+pobox = { path = "../pobox" }
+webcert = { path = "../webcert" }
+sha2 = { workspace = true }
+p384 = { version = "0.13", default-features = false, features = ["ecdsa", "arithmetic"] }
+p256 = { version = "0.13", default-features = false, features = ["ecdsa"] }
