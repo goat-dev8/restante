@@ -25,7 +25,7 @@ cd site && npm ci && npm run dev        # http://localhost:4300
 3. Be the owner of a real website. A free GitHub page is enough: open `https://restante-post.vercel.app/collect?for=YOUR-NAME.github.io`, press **Get my papers**, and commit the file that opens on GitHub. If you have no page there yet, the first button makes one. The rest goes by itself, in about two minutes. The certificate comes from Let's Encrypt and goes from your browser to the contract. Nothing of ours is in between.
 4. Scroll down to **Try to cheat the clerk**. Three buttons take a real public certificate to the live contract, and it refuses each for its own reason. We have also sent the three as transactions, linked below.
 
-**Our own first letter.** [goat-dev8.github.io](https://goat-dev8.github.io) is a page of ours, so that we could try both sides with a real certificate from Let's Encrypt. We sent the money and we collected it. Nobody else has claimed a website yet.
+**Our own first letter.** [goat-dev8.github.io](https://goat-dev8.github.io) is a page of ours, so that we could try both sides with a real certificate from Let's Encrypt. We sent the money and we collected it.
 
 | UTC                |                                                                                                                                                                        |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -35,6 +35,8 @@ cd site && npm ci && npm run dev        # http://localhost:4300
 | 25 December, 04:40 | [We pay that invoice, as a customer would](https://stellar.expert/explorer/testnet/tx/1b82b8e6832254b5570dc4764134a927d31767165e8ffc8c8655c2d28dc88f6c)                |
 | 25 December, 04:40 | [We post $3 more. It is the owner’s at once](https://stellar.expert/explorer/testnet/tx/41340a41d8feb0a98a09336b290fdc6a7e988bd0ed231f9344a7f0c39a6c6e9e)              |
 | 25 December, 18:13 | [It pays $1 out of that account, to its owner’s wallet](https://stellar.expert/explorer/testnet/tx/8441ad75eeb323aafeb4708496425b5d7ec706b4a5299e1c61e33319eaf3b1e4)   |
+
+**Tried by [Mr-Ben-dev](https://github.com/Mr-Ben-dev).** On 25 December we posted [$5 in test dollars](https://stellar.expert/explorer/testnet/tx/d2a8ef0f8c86143fa75db26f66f226452fe2e69ddabc24198454e6d14726c21e) to `mr-ben-dev.github.io`. There was no page at that address yet. The page was made on the way, the file was committed at 20:05:16 UTC, and the contract [accepted the certificate](https://stellar.expert/explorer/testnet/tx/4ed38c2be2854c5f3c35e22cae17fe3074f741f1bca38d566b4375289b0abb34) at 20:06:14, 58 seconds later.
 
 ## What else the account of a website is good for
 
