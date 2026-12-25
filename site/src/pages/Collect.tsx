@@ -7,7 +7,7 @@ import { asAddress } from '../lib/names';
 import type { Papers } from '../lib/papers';
 import type { Claiming } from '../lib/pocket';
 import type { Letter, Site } from '../lib/post';
-import { clock, cut, live, money, seeAccount, seeContract, seeTx, world } from '../lib/world';
+import { clock, cut, live, money, practice, seeAccount, seeContract, seeTx, span, world } from '../lib/world';
 import { Small } from '../paper/Small';
 import { Typed } from '../paper/Typed';
 import { usePurse } from '../purse';
@@ -89,6 +89,19 @@ export default function Collect() {
       setNow({ at: 'slip', why: await words(e) });
     }
   };
+  /** In the practice office this page makes the papers, so there is nothing to put on a website. */
+  const pretend = async () => {
+    setNow({ at: 'counter', name, stage: 'paper' });
+    try {
+      const o = await (await import('../lib/claim')).pretend(name, await keeperToBe(), await purse.open(), (stage, papers) => setNow({ at: 'counter', name, stage, papers }));
+      purse.look();
+      setNow({ at: 'done', name, o });
+    } catch (e) {
+      console.error('practice', e);
+      setTyped(name);
+      setNow({ at: 'slip', why: await words(e) });
+    }
+  };
   const show = async (c: Claiming, by: 'http-01' | 'dns-01') => {
     try {
       const { finish, fileIsThere } = await import('../lib/claim');
@@ -104,6 +117,18 @@ export default function Collect() {
       const left = await import('../lib/pocket').then((m) => (c.pem ? m.pocket.get(c.name) : m.pocket.drop(c.name).then(() => null))).catch(() => null);
       setTyped(c.name);
       setNow(left ? { at: 'proof', c: left, why } : { at: 'slip', why });
+    }
+  };
+  const takeOut = async (amount: number) => {
+    setNow({ at: 'slip', busy: true });
+    try {
+      const who = await purse.open();
+      await (await import('../lib/post')).sendFrom(who, name, who.id, amount);
+      purse.look();
+      await count(name);
+      setNow({ at: 'slip' });
+    } catch (e) {
+      setNow({ at: 'slip', why: await words(e) });
     }
   };
   const change = async (what: 'settle' | 'object') => {
@@ -123,6 +148,9 @@ export default function Collect() {
   const own = !!keeper && keeper === purse.id;
   // While somebody contests a website nobody is certain to run it, and the last keeper is the one who may object.
   const accused = !!r?.next && r.keeper === purse.id;
+  // The last keeper of a website whose papers have run out. What came in letters since then is not theirs.
+  const lapsed = !!r && !keeper && !r.next && r.proved !== 0n && r.keeper === purse.id;
+  const rest = mine ? Math.round((mine.dollars - mine.letters.filter((l) => !l.theirs).reduce((n, l) => n + l.amount, 0)) * 100) / 100 : 0;
   const due = r?.next && Number(r.at) * 1000 <= Date.now();
 
   return (
@@ -135,7 +163,12 @@ export default function Collect() {
               <p>The website I run</p>
               <Typed label="Your web address" value={typed} onValue={setTyped} sizes={[58, 20]} ghost="your-site.com" inputMode="url" autoFocus={!typed} />
             </div>
-            {!typed.trim() && <p>Every site has an account here, whether anybody has written to it or not. A page on GitHub works too: your-name.github.io.</p>}
+            {!typed.trim() && <p>{practice ? 'Any name will do, such as your-shop.example. Nothing has to exist.' : 'Every site has an account here, whether anybody has written to it or not. A page on GitHub works too: your-name.github.io.'}</p>}
+            {!practice && !live && !typed.trim() && (
+              <p>
+                No website at hand? <a href="/practice/collect?for=your-shop.example">Be the owner of one in the practice office</a>.
+              </p>
+            )}
             {typed.trim() && !name && <p>Keep going. It looks like example.com.</p>}
             {name && !mine && !now.why && <p>Looking through the pigeonholes.</p>}
             {mine && (
@@ -157,7 +190,7 @@ export default function Collect() {
                   <p>
                     {keeper ? 'Kept by ' : r.proved ? 'Last kept by ' : 'Given back by '}
                     <a href={seeAccount(r.keeper)} target="_blank" rel="noreferrer">
-                      {own || accused ? 'you' : cut(r.keeper, 5, 5)}
+                      {own || accused || lapsed ? 'you' : cut(r.keeper, 5, 5)}
                     </a>
                     {keeper && `, until ${clock((Number(r.proved) + 90 * 86_400) * 1000)}`}.
                     {r.next && ` Somebody else has shown papers too, and takes over on ${clock(Number(r.at) * 1000)} unless the owner shows theirs again.`}
@@ -168,6 +201,17 @@ export default function Collect() {
                     {now.busy ? 'One moment' : 'The time is over. Hand it to the new owner'}
                   </button>
                 )}
+                {lapsed && (
+                  <div className="alarm">
+                    <h2>Your papers have run out</h2>
+                    <p>Show fresh ones below, and everything is as before. Until then new letters can be taken back by their senders{rest > 0 ? `, and ${money(rest)} is still yours to take out.` : '.'}</p>
+                    {rest > 0 && (
+                      <button type="button" className="label" onClick={() => void takeOut(rest)} disabled={now.busy}>
+                        {now.busy ? 'One moment' : `Move ${money(rest)} to my wallet`}
+                      </button>
+                    )}
+                  </div>
+                )}
                 {accused && !due && (
                   <div className="alarm" role="alert">
                     <h2>Was that not you?</h2>
@@ -176,7 +220,7 @@ export default function Collect() {
                       <p>You have objected, so there is time until {clock(Number(r.at) * 1000)}.</p>
                     ) : (
                       <button type="button" className="label is-red" onClick={() => void change('object')} disabled={now.busy}>
-                        {now.busy ? 'One moment' : 'Object, and wait four weeks'}
+                        {now.busy ? 'One moment' : `Object, and wait ${span(world.wait * 4)}`}
                       </button>
                     )}
                   </div>
@@ -184,6 +228,7 @@ export default function Collect() {
                 {own && <SiteAccount name={name} until={(Number(r!.proved) + 90 * 86_400) * 1000} box={mine.site.box} dollars={mine.dollars} letters={mine.letters} onChange={() => void count(name)} />}
                 <details open={(!keeper && !accused) || other !== '' || !!now.why}>
                   <summary>{own || accused ? 'Show my papers again' : r ? 'I run this site, and I want to show my papers' : 'Show my papers'}</summary>
+                  {!practice && (
                   <div className="two" role="tablist" aria-label="Where the certificate comes from">
                     <button type="button" role="tab" aria-selected={way === 'browser'} onClick={() => setWay('browser')}>
                       Make one here
@@ -192,6 +237,7 @@ export default function Collect() {
                       Use the one on my server
                     </button>
                   </div>
+                  )}
                   <label className="field">
                     <span>Who keeps the account of {name}</span>
                     <input value={other} onChange={(e) => setOther(e.target.value)} placeholder={purse.id ? `${cut(purse.id, 6, 6)}, the wallet you use now` : live ? 'G… or C…' : 'a test wallet in this browser, or write G… or C…'} autoComplete="off" spellCheck={false} />
@@ -199,7 +245,14 @@ export default function Collect() {
                   <button type="button" className="quiet" onClick={() => setWallets(true)}>
                     Use another wallet
                   </button>
-                  {way === 'browser' ? (
+                  {practice ? (
+                    <>
+                      <p>Here this page plays Let&rsquo;s Encrypt and makes papers for any name. The contracts check them the way they check real ones.</p>
+                      <button type="button" className="label is-red" onClick={() => void pretend()}>
+                        Show practice papers
+                      </button>
+                    </>
+                  ) : way === 'browser' ? (
                     <>
                       <label className="tick">
                         <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
@@ -236,7 +289,7 @@ export default function Collect() {
         {now.at === 'done' && <Done o={now.o} name={now.name} />}
       </section>
       <aside className="side">
-        {now.at === 'counter' && now.papers ? <PapersCard papers={now.papers} /> : now.at === 'done' ? <PapersCard papers={now.o.papers} mark={now.o.record.next ? 'Wait 7 days' : 'Accepted'} /> : <Hole name={name} pile={mine} />}
+        {now.at === 'counter' && now.papers ? <PapersCard papers={now.papers} /> : now.at === 'done' ? <PapersCard papers={now.o.papers} mark={now.o.record.next ? `Wait ${span(world.wait)}` : 'Accepted'} /> : <Hole name={name} pile={mine} />}
       </aside>
       {wallets && <Wallets onClose={() => setWallets(false)} />}
     </main>

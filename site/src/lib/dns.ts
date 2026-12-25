@@ -1,3 +1,5 @@
+import { practice } from './world';
+
 /** What the public name service says about a web address, asked straight from the browser. */
 export type Known = { exists: boolean; takes: boolean; only: string[] };
 
@@ -17,8 +19,10 @@ const ask = (name: string, type: string) =>
 /**
  * Is there such a website, and may Let's Encrypt make a certificate for it? A site can name the authorities it takes
  * papers from. If Let's Encrypt is not one of them, the owner could never claim the money, so the sender hears it first.
+ * In the practice office every name is a website.
  */
 export async function lookUp(name: string): Promise<Known> {
+  if (practice) return { exists: true, takes: true, only: [] };
   if ((await ask(name, 'A')).Status === 3) return { exists: false, takes: false, only: [] };
   const parts = name.split('.');
   // The nearest rule counts, from the address itself upwards.

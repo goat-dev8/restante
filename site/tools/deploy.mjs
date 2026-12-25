@@ -59,18 +59,28 @@ const x2 = cert('isrg-root-x2');
 // one signed for it. It is a root of its own, so it is trusted for as long as the old one is, and not only until that
 // certificate ends in 2032.
 const roots = [rootOf(keyOf(x2), until(x2)), rootOf(keyOf(cert('root-ye')), until(x2))];
-// For tests only: a clerk that knows a made-up authority instead, so that claims can be tried without Let's Encrypt.
-const practice = name === 'testnet' && process.env.PRACTICE_ROOT;
-const clerk = await create('create clerk', code.clerk, [xdr.ScVal.scvVec(practice ? [rootOf(Buffer.from(practice, 'hex'), 2_000_000_000n)] : roots)]);
-for (const [c, by] of practice ? [] : AUTHORITIES) {
-  const id = await me.call(`learn ${c}`, clerk, 'learn', v.bytes(cert(c)), v.bytes(idOf(cert(by))), v.bytes(hint(cert(c))));
-  if (!Buffer.from(id).equals(idOf(cert(c)))) throw new Error(`the clerk learned something else than ${c}`);
+
+/** One set of contracts: a clerk that knows these roots and authorities, a counter that asks it, and an invoice desk. */
+async function office(what, roots, authorities, wait) {
+  const clerk = await create(`create ${what}clerk`, code.clerk, [xdr.ScVal.scvVec(roots)]);
+  for (const [c, by] of authorities) {
+    const id = await me.call(`learn ${c}`, clerk, 'learn', v.bytes(cert(c)), v.bytes(idOf(cert(by))), v.bytes(hint(cert(c))));
+    if (!Buffer.from(id).equals(idOf(cert(c)))) throw new Error(`the clerk learned something else than ${c}`);
+  }
+  const counter = await create(`create ${what}counter`, code.counter, [v.who(clerk), v.bytes(code.pobox), v.u64(BigInt(wait))]);
+  const invoice = await create(`create ${what}invoice`, code.invoice, [v.who(counter)]);
+  const hashes = Object.fromEntries(Object.entries(code).map(([c, h]) => [c, h.toString('hex')]));
+  return { counter, clerk, invoice, code: hashes, wait, since: new Date().toISOString().slice(0, 10) };
 }
-const counter = await create('create counter', code.counter, [v.who(clerk), v.bytes(code.pobox), v.u64(BigInt(wait))]);
-const invoice = await create('create invoice', code.invoice, [v.who(counter)]);
 
 const all = deployments();
-const hashes = Object.fromEntries(Object.entries(code).map(([c, h]) => [c, h.toString('hex')]));
-all[name] = { counter, clerk, invoice, code: hashes, wait, since: new Date().toISOString().slice(0, 10) };
-if (!practice) writeFileSync(place, `${JSON.stringify(all, null, 2)}\n`);
-console.log(JSON.stringify(all[name], null, 2));
+all[name] = await office('', roots, AUTHORITIES, wait);
+if (name === 'testnet') {
+  // The practice office: the same contracts with an authority whose key everybody has, and two minutes in place of seven
+  // days. There, anybody can try what the owner of a website does.
+  const { x, y } = JSON.parse(readFileSync(here('../src/practice.json'), 'utf8')).key;
+  const key = Buffer.concat([x, y].map((n) => Buffer.from(n, 'base64url')));
+  all.practice = await office('practice ', [rootOf(key, 2_208_988_800n)], [], 120);
+}
+writeFileSync(place, `${JSON.stringify(all, null, 2)}\n`);
+console.log(JSON.stringify(all, null, 2));

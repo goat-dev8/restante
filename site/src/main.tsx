@@ -11,6 +11,7 @@ import { BrowserRouter, Link, NavLink, Route, Routes } from 'react-router-dom';
 
 import { Write } from './pages/Write';
 import { Ink } from './paper/Ink';
+import { base, practice } from './lib/world';
 import { PurseShelf } from './purse';
 
 const Collect = lazy(() => import('./pages/Collect'));
@@ -50,6 +51,14 @@ function Head() {
   );
 }
 
+function Practice() {
+  return (
+    <p className="practice">
+      <b>Practice office.</b> This page makes the papers here, so anybody can be the owner of anything. <a href="/">Back to the real one</a>
+    </p>
+  );
+}
+
 /** A page is fetched when it is opened. Without a connection, or after we changed the site, that can fail. */
 class Net extends Component<{ children: ReactNode }, { torn: boolean }> {
   override state = { torn: false };
@@ -84,11 +93,12 @@ function Lost() {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <MotionConfig reducedMotion="user">
-      <BrowserRouter>
+      <BrowserRouter basename={base || undefined}>
         <PurseShelf>
           <Ink />
           <div className="edge" aria-hidden />
           <Head />
+          {practice && <Practice />}
           <Net>
           <Suspense fallback={<main className="lost" />}>
             <Routes>

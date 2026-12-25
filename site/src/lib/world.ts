@@ -28,7 +28,15 @@ const NETWORKS = {
 const env = import.meta.env;
 export const live = env.VITE_NETWORK === 'mainnet';
 const name = live ? 'mainnet' : 'testnet';
-const at = (deployments as unknown as Partial<Record<string, Contracts>>)[name];
+/**
+ * The practice office lives under /practice. It has contracts of its own on the test network, with an authority whose
+ * key everybody has, so that anybody can try what the owner of a website does.
+ */
+export const practice = !live && /^\/practice(\/|$)/.test(globalThis.location?.pathname ?? '');
+/** What comes before every path of this office, and the name of its shelf in this browser. */
+export const base = practice ? '/practice' : '';
+export const shelf = (what: string) => `restante${practice ? '.practice' : ''}.${what}`;
+const at = (deployments as unknown as Partial<Record<string, Contracts>>)[practice ? 'practice' : name];
 if (!at) throw new Error(`There are no contracts on ${name} yet. See docs/MAINNET.md.`);
 
 /** The outside world. Everything here is public, and none of it is a server of ours. */
@@ -50,6 +58,8 @@ export const seeTx = (id: string) => `${world.explorer}/tx/${id}`;
 export const seeContract = (id: string) => `${world.explorer}/contract/${id}`;
 export const seeAccount = (id: string) => `${world.explorer}/account/${id}`;
 
+/** A length of time in words: seven days, or two minutes. */
+export const span = (s: number) => (s >= 86_400 ? `${Math.round(s / 86_400)} days` : `${Math.round(s / 60)} minutes`);
 export const cut = (s: string, a = 4, b = 4) => (s.length > a + b + 1 ? `${s.slice(0, a)}…${s.slice(-b)}` : s);
 export const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
 export const clock = (t: number) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });

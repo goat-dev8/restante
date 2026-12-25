@@ -7,7 +7,7 @@ import type { Known } from '../lib/dns';
 import { forget, keep, type Posted } from '../lib/drawer';
 import { mistakenFor, readAddress } from '../lib/names';
 import type { Site } from '../lib/post';
-import { clock, cut, live, money, seeTx } from '../lib/world';
+import { clock, cut, live, money, practice, seeTx, shelf } from '../lib/world';
 import { Postmark } from '../paper/Postmark';
 import { Stamp, VALUES } from '../paper/Stamp';
 import { Typed } from '../paper/Typed';
@@ -59,7 +59,7 @@ function useLow() {
 }
 
 /** An envelope that somebody began stays written while they look at another page. */
-const DRAFT = 'restante.draft';
+const DRAFT = shelf('draft');
 type Draft = { typed: string; note: string; other: string; free: boolean; value: number; firm: boolean };
 function begun(params: URLSearchParams): Draft {
   const asked = Number(params.get('amount'));
@@ -244,12 +244,14 @@ export function Write() {
             )}
           </AnimatePresence>
         </form>
-        <a className="peek" href="#how">
-          How it works
-        </a>
+        {!practice && (
+          <a className="peek" href="#how">
+            How it works
+          </a>
+        )}
       </main>
       {wallets && <Wallets onClose={() => setWallets(false)} />}
-      <Letter />
+      {!practice && <Letter />}
     </>
   );
 }
@@ -441,6 +443,11 @@ function After({ now, p, onBack, onAgain }: { now: Now; p: Posted; onBack: () =>
         <button type="button" className="label" onClick={onBack} disabled={now.at === 'returning'}>
           {now.at === 'returning' ? 'One moment' : 'Return to sender'}
         </button>
+      )}
+      {held && practice && (
+        <Link className="label" to={`/collect?for=${p.name}`}>
+          Now be the owner
+        </Link>
       )}
       {held && (
         <button type="button" className="quiet" onClick={onAgain}>

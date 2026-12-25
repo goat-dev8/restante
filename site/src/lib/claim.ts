@@ -60,6 +60,14 @@ export async function finish(c: Claiming, by: 'http-01' | 'dns-01', who: Signer,
   return out;
 }
 
+/** The whole way in the practice office, where this page makes the papers by itself. */
+export async function pretend(name: string, to: string, who: Signer, tell: (s: Stage, papers?: Papers) => void): Promise<Outcome> {
+  tell('paper');
+  const { chain, key } = await (await import('./practice')).practicePapers(name);
+  tell('clerk', readPapers(chain[0]!));
+  return show(name, chain, to, await signText(key, claimText(name, to, await print(chain[0]!))), who);
+}
+
 /** Shows a certificate and a signature to the counter, whoever made them and wherever. */
 export async function show(name: string, chain: Uint8Array[], to: string, signature: Uint8Array, who: Signer): Promise<Outcome> {
   const papers = readPapers(chain[0]!);

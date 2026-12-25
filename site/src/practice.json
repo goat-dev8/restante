@@ -1,0 +1,10 @@
+{
+  "about": "The authority of the practice office. This key is public on purpose: there, anybody can make papers for anything, and nothing is worth anything.",
+  "key": {
+    "kty": "EC",
+    "crv": "P-384",
+    "x": "Vw_AQY4LnIX-DPFp553XWLuT0J7GEmNxFrnse0eIwHvQwBLUamIlpyb6LQhOVifd",
+    "y": "q8k-VADQVFdkzlTKesHo6RA4pVJogR9pJpc7t1tGeSdQyV4gxFTmKv0KuZx9kUb3",
+    "d": "_eytFWQCPcw_3X9bdoPwOuLxn0tJh0IEjZB6PhLY7KGfHiWugXbbvdqIUXTDHBmx"
+  }
+}

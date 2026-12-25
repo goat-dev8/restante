@@ -1,8 +1,8 @@
-import { money } from './world';
+import { base, money } from './world';
 
 /** What a sender tells the owner of a website. It asks for nothing and has to sound like it, because so does a trick. */
 export function notice(l: { name: string; amount: number; note: string; number: string; firm?: number }) {
-  const link = `${location.origin}/letter/${l.name}/${l.number}`;
+  const link = `${location.origin}${base}/letter/${l.name}/${l.number}`;
   const until = l.firm ? `\nI cannot take it back before ${new Date(l.firm).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.\n` : '';
   return {
     link,

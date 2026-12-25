@@ -8,9 +8,9 @@ export const NETWORKS = {
   testnet: { rpc: process.env.RPC ?? 'https://soroban-testnet.stellar.org', passphrase: 'Test SDF Network ; September 2015' },
   mainnet: { rpc: process.env.RPC ?? 'https://mainnet.sorobanrpc.com', passphrase: 'Public Global Stellar Network ; September 2015' },
 };
-export const place = new URL('../src/deployments.json', import.meta.url);
-/** Where the contracts are. PLACE names another list, for tests. */
-export const deployments = () => (existsSync(place) ? JSON.parse(readFileSync(process.env.PLACE ?? place, 'utf8')) : {});
+/** The list of where the contracts are. PLACE names another one, for tests. */
+export const place = process.env.PLACE ?? new URL('../src/deployments.json', import.meta.url);
+export const deployments = () => (existsSync(place) ? JSON.parse(readFileSync(place, 'utf8')) : {});
 
 export const sha = (b) => createHash('sha256').update(b).digest();
 export const v = {

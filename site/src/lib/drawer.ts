@@ -1,3 +1,5 @@
+import { shelf } from './world';
+
 /** What this browser has posted. The money itself is on the network. This is only the list of where to look. */
 export type Posted = {
   name: string;
@@ -18,7 +20,7 @@ export type Posted = {
   /** Which one of its transaction, when that carried many. */
   index?: number;
 };
-const SHELF = 'restante.posted';
+const SHELF = shelf('posted');
 
 export function posted(): Posted[] {
   try {

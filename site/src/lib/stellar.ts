@@ -25,6 +25,7 @@ const REASONS: Record<Desk, Record<number, string>> = {
     13: 'This certificate, or a newer one, was shown before. Each works once.',
     14: 'This token did not arrive in full.',
     15: 'A website cannot be kept by its own account.',
+    17: 'The waiting time is over. Only fresh papers help now.',
     16: 'You have objected to this change once already. Show fresh papers to end it.',
   },
   clerk: {
@@ -52,6 +53,8 @@ const REASONS: Record<Desk, Record<number, string>> = {
     4: 'The owner has shown their papers, so this money is theirs now.',
     5: 'You promised to leave this letter for longer.',
     6: 'This letter was posted before.',
+    7: 'The account of a website gives nobody an allowance, because that would outlive its owner.',
+    8: 'Your papers have run out, and this money is in letters that their senders can still take back.',
   },
   dollar: {
     8: 'There is not enough money for that.',

@@ -1,3 +1,5 @@
+import { practice } from './world';
+
 /** How old a web address is, from the register that sold it. A shop that is ten days old is worth a second look. */
 export type Age = { since: Date; name: string };
 
@@ -16,7 +18,7 @@ const servers = () =>
 
 /** Null when the register does not say. Many countries keep it to themselves. */
 export async function ageOf(name: string): Promise<Age | null> {
-  if (sharedHost(name)) return null;
+  if (practice || sharedHost(name)) return null;
   const parts = name.split('.');
   const server = (await servers()).get(parts.at(-1)!);
   if (!server) return null;

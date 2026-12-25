@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { Anchor, CashState } from '../lib/anchor';
-import { cut, live, money, world } from '../lib/world';
+import { cut, live, money, shelf, world } from '../lib/world';
 import { usePurse } from '../purse';
 
 type Open = { id: string; token: string; url: string; paid?: string };
-const shelf = (name: string) => `restante.cash.${name}`;
+const spot = (name: string) => shelf(`cash.${name}`);
 const kept = (name: string): Open | null => {
   try {
-    return JSON.parse(sessionStorage.getItem(shelf(name)) ?? 'null') as Open | null;
+    return JSON.parse(sessionStorage.getItem(spot(name)) ?? 'null') as Open | null;
   } catch {
     return null;
   }
@@ -27,8 +27,8 @@ export function Cash({ name, box, dollars, onChange }: { name: string; box: stri
   const [why, setWhy] = useState('');
   const anchor = useRef<Anchor>(undefined);
   const put = (j: Open | null) => {
-    if (j) sessionStorage.setItem(shelf(name), JSON.stringify(j));
-    else sessionStorage.removeItem(shelf(name));
+    if (j) sessionStorage.setItem(spot(name), JSON.stringify(j));
+    else sessionStorage.removeItem(spot(name));
     setJob(j);
   };
   const find = async () => (anchor.current ??= await (await import('../lib/anchor')).findAnchor(world.anchor));

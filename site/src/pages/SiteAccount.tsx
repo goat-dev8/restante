@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 
 import { asAddress } from '../lib/names';
 import type { Letter } from '../lib/post';
-import { clock, cut, money, seeContract, seeTx, world } from '../lib/world';
+import { base, clock, cut, money, seeContract, seeTx, world } from '../lib/world';
 import { usePurse } from '../purse';
 import { Cash } from './Cash';
 
@@ -11,7 +11,7 @@ import { Cash } from './Cash';
 const reminder = (name: string, until: number) => {
   const day = (ms: number) => new Date(ms).toISOString().slice(0, 10).replaceAll('-', '');
   const at = until - 14 * 86_400_000;
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Restante//EN', 'BEGIN:VEVENT', `UID:${name}-${day(until)}@restante`, `DTSTAMP:${day(Date.now())}T000000Z`, `DTSTART;VALUE=DATE:${day(at)}`, `SUMMARY:Show fresh papers for ${name}`, `DESCRIPTION:They run out on ${clock(until)}. ${location.origin}/collect?for=${name}`, 'END:VEVENT', 'END:VCALENDAR'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Restante//EN', 'BEGIN:VEVENT', `UID:${name}-${day(until)}@restante`, `DTSTAMP:${day(Date.now())}T000000Z`, `DTSTART;VALUE=DATE:${day(at)}`, `SUMMARY:Show fresh papers for ${name}`, `DESCRIPTION:They run out on ${clock(until)}. ${location.origin}${base}/collect?for=${name}`, 'END:VEVENT', 'END:VCALENDAR'];
   return `data:text/calendar;charset=utf-8,${encodeURIComponent(lines.join('\r\n'))}`;
 };
 
@@ -48,7 +48,7 @@ export function SiteAccount({ name, until, box, dollars, letters, onChange }: { 
       return (await p.sendFrom(await purse.open(), name, account ? text : s.boxOf(site), Number(amount))).tx;
     });
   };
-  const badge = `<a href="${location.origin}/?to=${name}"><img src="${location.origin}/badge.svg" alt="Send money to ${name}" width="180" height="56"></a>`;
+  const badge = `<a href="${location.origin}${base}/?to=${name}"><img src="${location.origin}/badge.svg" alt="Send money to ${name}" width="180" height="56"></a>`;
   return (
     <div className="own">
       <h2>The account of {name}</h2>

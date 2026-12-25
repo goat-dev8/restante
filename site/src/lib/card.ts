@@ -3,7 +3,7 @@ import { Address, authorizeEntry, hash, Keypair, Operation, rpc, type Transactio
 import { fromUnits, toUnits } from './purse';
 import type { Signer } from './signer';
 import { act, ask, boxOf, No, refusalOf, server, submit, val } from './stellar';
-import { world } from './world';
+import { shelf, world } from './world';
 
 /** `every` in seconds. `proved`: pay only while it is certain who runs the website. */
 export type Rule = { site: string; limit: number; every: number; proved: boolean };
@@ -11,7 +11,7 @@ export type Line = Rule & { left: number };
 /** What this browser remembers of a card: where it is, and the key of its holder. */
 export type Card = { id: string; key: string; at: number };
 
-const SHELF = 'restante.cards';
+const SHELF = shelf('cards');
 export const cards = (): Card[] => {
   try {
     return JSON.parse(localStorage.getItem(SHELF) ?? '[]') as Card[];

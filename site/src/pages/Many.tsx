@@ -5,7 +5,7 @@ import type { Known } from '../lib/dns';
 import { forget, keep, type Posted } from '../lib/drawer';
 import { mistakenFor } from '../lib/names';
 import { readPackages, readTable, type Round, type Row, share } from '../lib/round';
-import { live, money, seeTx } from '../lib/world';
+import { base, live, money, seeTx } from '../lib/world';
 import { usePurse } from '../purse';
 import { Wallets } from './Wallets';
 import './invoice.css';
@@ -118,7 +118,7 @@ export default function Many() {
       setNow({ at: 'failed', why: (await import('../lib/stellar')).inWords(e), posted });
     }
   };
-  const letters = (l: Posted[]) => l.filter((p) => p.number !== null).map((p) => `${p.name}, ${location.origin}/letter/${p.name}/${p.number}`);
+  const letters = (l: Posted[]) => l.filter((p) => p.number !== null).map((p) => `${p.name}, ${location.origin}${base}/letter/${p.name}/${p.number}`);
 
   if (now.at === 'done')
     return (
