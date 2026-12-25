@@ -1,4 +1,4 @@
-import { Account, Address, hash, nativeToScVal, Operation, rpc, scValToNative, StrKey, type Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import { Account, Address, hash, humanizeEvents, nativeToScVal, Operation, rpc, scValToNative, StrKey, type Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 
 import type { Signer } from './signer';
 import { world } from './world';
@@ -107,6 +107,18 @@ export const val = {
 
 const call = (from: Account, contract: string, fn: string, args: xdr.ScVal[]) =>
   new TransactionBuilder(from, { fee: '2000000', networkPassphrase: world.network }).addOperation(Operation.invokeContractFunction({ contract, function: fn, args })).setTimeout(90).build();
+
+/**
+ * The number with which this contract refused. When an account says no to a signature, the network only answers that
+ * something was not approved. Who refused and why stands in the events that come with the answer.
+ */
+export function refusalOf(contract: string, r: rpc.Api.SimulateTransactionErrorResponse): number {
+  for (const e of humanizeEvents(r.events)) {
+    const code = /"type":"contract","code":(\d+)/.exec(JSON.stringify(e.topics));
+    if (e.contractId === contract && code) return Number(code[1]);
+  }
+  return 0;
+}
 
 /** Asks a contract. Nothing is sent, so it needs no wallet and costs nothing. */
 export async function ask<T>(contract: string, fn: string, ...args: xdr.ScVal[]): Promise<T> {

@@ -263,6 +263,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "card"
+version = "1.0.0"
+dependencies = [
+ "common",
+ "ed25519-dalek",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "cc"
 version = "1.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

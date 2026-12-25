@@ -7,7 +7,8 @@
       "clerk": "51cb89da54aa208373074cc470bd3d63ef205ab4592ad77ee13fa153e6e372af",
       "counter": "2504d445cfcfe9bd919fa0801754e972a6537e28a6437bbbc800c7e3458b4017",
       "pobox": "0b4fe7ffc1c05d00f7232166e4483feeba3351c0f3c9ce60af8d07e107ae4e26",
-      "invoice": "a10162ca9bb99a26b366c4dda792af3f6973df0b6f1a8d6d60b2bef1e756ae86"
+      "invoice": "a10162ca9bb99a26b366c4dda792af3f6973df0b6f1a8d6d60b2bef1e756ae86",
+      "card": "d088b5cdd5c7fd637a0099b5521f58b5ad97dad76c01b126b74461eab54ee5fc"
     },
     "wait": 604800,
     "since": "2026-12-25"

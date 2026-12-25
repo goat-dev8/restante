@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["common", "webcert", "clerk", "pobox", "counter", "invoice"]
+members = ["common", "webcert", "clerk", "pobox", "counter", "invoice", "card"]
 
 [workspace.package]
 version = "1.0.0"
@@ -13,7 +13,7 @@ soroban-sdk = "30.1.0"
 sha2 = { version = "0.10", default-features = false }
 
 [profile.release]
-opt-level = 3
+opt-level = 2
 overflow-checks = true
 debug = 0
 strip = "symbols"
@@ -21,6 +21,12 @@ debug-assertions = false
 panic = "abort"
 codegen-units = 1
 lto = true
+
+# Storage is rented by the byte and a claim is far below the limit of the network, so what is large is made small.
+[profile.release.package.webcert]
+opt-level = "z"
+[profile.release.package.clerk]
+opt-level = "z"
 
 # The tests check real signatures, which is slow without this.
 [profile.test]

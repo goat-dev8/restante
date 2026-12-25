@@ -13,7 +13,7 @@ import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
 C, B, K, I, W, D = "counter/src/lib.rs", "pobox/src/lib.rs", "clerk/src/lib.rs", "invoice/src/lib.rs", "webcert/src/lib.rs", "webcert/src/der.rs"
-P, A = "webcert/src/p384.rs", "common/src/name.rs"
+P, A, R = "webcert/src/p384.rs", "common/src/name.rs", "card/src/lib.rs"
 MUTANTS = [
     # (what is broken, file, before, after, which one of several)
     ("post asks nobody", C, "from.require_auth();", "", 0),
@@ -111,6 +111,22 @@ MUTANTS = [
     # a multiple of the order, and nobody knows how to reach one. The rule stays because the standard has it.
     ("any hint", P, " || mul_n(s, w) != ONE", "", 0),
     ("r plus n is forgotten", P, "!carry && less(&rn, &P) && mul(&rn, &zz) == p.x", "{ let _ = (carry, rn, less(&rn, &P)); false }", 0),
+    ("anybody uses the card", R, "env.crypto().ed25519_verify(&holder, &payload.into(), &sig);", "let _ = (&holder, &payload, &sig);", 0),
+    ("the card pays in any token", R, "c.contract != token(env).address || ", "", 0),
+    ("the card does anything", R, ' || c.fn_name != symbol_short!("transfer")', "", 0),
+    ("the card pays without limit", R, "if amount > left {", "if false {", 0),
+    ("the card forgets what it spent", R, "store.set(&Key::Spent(to.clone()), &now);", "let _ = &now;", 0),
+    ("the card pays the unproved", R, "if rule.proved && ", "if false && ", 0),
+    ("the card pays less than nothing", R, ".filter(|n| *n > 0)", "", 0),
+    ("the period never ends", R, "if now >= last.since.saturating_add(rule.every) {", "if false {", 0),
+    ("anybody allows a website", R, "owner(&env).require_auth();", "", 0),
+    ("anybody forbids a website", R, "owner(&env).require_auth();", "", 1),
+    ("anybody hands the card on", R, "owner(&env).require_auth();", "", 2),
+    ("anybody takes the money", R, "owner.require_auth();", "", 0),
+    ("a rule for nothing", R, "rule.limit <= 0 || ", "", 0),
+    ("a rule for no time", R, " || rule.every == 0", "", 0),
+    ("a card without end", R, "if all.len() >= MOST {", "if false {", 0),
+    ("forbidden and still paid", R, "store.remove(&Key::Rule(to));", "let _ = to;", 0),
     ("numbers as names", A, " && !last.iter().all(|c| c.is_ascii_digit())", "", 0),
     ("one part is enough", A, "labels > 1", "labels > 0", 0),
     ("a hyphen at the edge", A, "|c| *c != b'-'", "|_| true", 0),

@@ -120,7 +120,7 @@ const call = (what, contract, fn, ...args) => run(what, Operation.invokeContract
 
 console.log(`${name}, from ${key.publicKey()}${dry ? ', only counting' : ''}`);
 const code = {};
-for (const c of ['clerk', 'counter', 'pobox', 'invoice']) code[c] = await upload(c);
+for (const c of ['clerk', 'counter', 'pobox', 'invoice', 'card']) code[c] = await upload(c);
 if (dry) {
   console.log(`\nUploading costs about ${spent.toFixed(1)} XLM. Creating the contracts and teaching the clerk adds a few more.`);
   console.log('Nothing was sent. Add --spend to do it with real XLM.');
