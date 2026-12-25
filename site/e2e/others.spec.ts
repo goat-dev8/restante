@@ -39,6 +39,34 @@ test('many websites with one signature', async ({ page }) => {
   await expect(page.getByText(/^\d letters are posted$/)).toBeVisible({ timeout: 80_000 });
 });
 
+test('a round for the people behind a project goes out, is told with one link, and comes back', async ({ page }) => {
+  await page.goto('/practice/many');
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'package.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ dependencies: { axios: '1', '@playwright/test': '1', 'chart.js': '4' } })),
+  });
+  await expect(page.getByText('3 websites stand behind it')).toBeVisible();
+  // Two dollars reach two of them with a dollar each.
+  await page.getByLabel('Dollars to share between them').fill('2');
+  await expect(page.getByText('1 get nothing this time')).toBeVisible();
+  await expect(page.getByText('One signature, and about')).toBeVisible();
+  await page.getByRole('button', { name: 'Post 2 letters' }).click();
+  await expect(page.getByRole('heading', { name: '2 letters are posted' })).toBeVisible({ timeout: 80_000 });
+  const link = (await page.getByRole('link', { name: 'See it as they do' }).getAttribute('href'))!;
+  // Some of these websites are known in the practice office already, so their money went straight to somebody.
+  if (link.endsWith('#')) return;
+  await page.goto(link);
+  await expect(page.getByRole('link', { name: 'It is mine' }).first()).toBeVisible();
+  await page.goto('/practice/sent');
+  const all = page.getByRole('button', { name: /^Take all/ });
+  await expect(page.locator('.cell').getByText('Held').first()).toBeVisible();
+  if (!(await all.isVisible())) return;
+  await all.click();
+  await page.getByRole('button', { name: 'Take it back', exact: true }).click();
+  await expect(page.locator('.cell__tag b', { hasText: 'Returned' })).toHaveCount(2);
+});
+
 test('a page that cannot load says so', async ({ page }) => {
   await page.goto('/');
   await page.route('**/assets/CardPage*', (r) => r.abort());

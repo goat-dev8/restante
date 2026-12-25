@@ -43,6 +43,8 @@ export default function RoundPage() {
   });
   const waiting = known.filter((l) => !l.back && !l.theirs);
   const sum = waiting.reduce((n, l) => n + l.amount, 0);
+  /** Everything was looked at, and nothing is there for anybody. */
+  const over = !waiting.length && list.every((l) => (states[l.name + l.number] ?? 'silent') !== 'silent');
   if (!list.length)
     return (
       <main className="desk">
@@ -56,12 +58,19 @@ export default function RoundPage() {
   return (
     <main className="desk">
       <h1>{waiting.length ? `${money(sum)} is waiting for the people behind these pages` : 'A round of letters'}</h1>
-      <p className="desk__lead">
-        Somebody uses their work and has sent each of them a letter. Is one of these pages yours? Then open it: you show
-        that you run the page, and the money is in an account of your own. Nobody will ask you for a password, a fee or
-        a card.
-        {!live && ' This is a trial on the test network of Stellar, so the dollars are worth nothing.'}
-      </p>
+      {over ? (
+        <p className="desk__lead">
+          Nothing is waiting here now. What was, has been collected or taken back. Somebody may have written to your
+          page all the same: <Link to="/collect">look for it</Link>.
+        </p>
+      ) : (
+        <p className="desk__lead">
+          Somebody uses their work and has sent each of them a letter. Is one of these pages yours? Then open it: you
+          show that you run the page, and the money is in an account of your own. Nobody will ask you for a password, a
+          fee or a card.
+          {!live && ' This is a trial on the test network of Stellar, so the dollars are worth nothing.'}
+        </p>
+      )}
       <table className="ledger">
         <thead>
           <tr>

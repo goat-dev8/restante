@@ -78,6 +78,11 @@ test('somebody who takes over a website has to wait, and its owner can object', 
   // The same visitor plays the thief: new papers, for an account that is not theirs.
   await claim(page, site, 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7');
   await expect(page.getByText('Wait 2 minutes')).toBeVisible();
+  // Nobody posts to it by accident while that is not settled.
+  await page.goto('/practice/many');
+  await page.getByLabel('or write it here').fill(`${site},1`);
+  await expect(page.getByText('two people say that they run it')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Post/ })).toBeDisabled();
   await page.goto(`/practice/collect?for=${site}`);
   await expect(page.getByRole('heading', { name: 'Was that not you?' })).toBeVisible();
   await page.getByRole('button', { name: /^Object/ }).click();

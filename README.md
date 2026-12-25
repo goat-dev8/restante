@@ -20,8 +20,8 @@ cd site && npm ci && npm run dev        # http://localhost:4300
 
 **The real office.**
 
-1. Give your `package.json` to [Many at once](https://restante-post.vercel.app/many). It finds the websites of the people behind your packages, or the GitHub page of the account where the code is, and shares a sum between them with one signature. Or write one address on the envelope and press **Post it**. The page makes a test wallet for you, which takes about 20 seconds the first time.
-2. Under **Sent**, take back what nobody has collected.
+1. Give your `package.json` to [Many at once](https://restante-post.vercel.app/many). It finds the websites of the people behind your packages, or the GitHub page of the account where the code is today, and shares a sum between those it reaches with a dollar or more. One signature posts up to twenty letters, and one link tells all of them. Or write one address on the envelope, such as `github.com/somebody`, and press **Post it**. The page makes a test wallet for you, which takes about 20 seconds the first time.
+2. Under **Sent**, take back what nobody has collected, one by one or twenty with one signature.
 3. Be the owner of a real website. A free GitHub page is enough: open `https://restante-post.vercel.app/collect?for=YOUR-NAME.github.io`, press **Get my papers**, and commit the file that opens on GitHub. If you have no page there yet, the first button makes one. The rest goes by itself, in about two minutes. The certificate comes from Let's Encrypt and goes from your browser to the contract. Nothing of ours is in between.
 4. Scroll down to **Try to cheat the clerk**. Three buttons take a real public certificate to the live contract, and it refuses each for its own reason. We have also sent the three as transactions, linked below.
 
@@ -69,6 +69,7 @@ sequenceDiagram
 | [`pobox`](contracts/pobox)     | The account of one website. Its address follows from the name. It has no key: it passes every question on to its keeper             |
 | [`invoice`](contracts/invoice) | Which website sent which file                                                                                                       |
 | [`card`](contracts/card)       | An account that pays only the websites on its list                                                                                  |
+| [`porter`](contracts/porter)   | Brings up to twenty letters back to their sender with one signature                                                                 |
 
 What it uses of Stellar: contract accounts whose signature is [delegated](contracts/pobox/src/lib.rs) to another account (CAP-71, protocol 27), addresses that exist before their contract does, `secp256r1` for the certificate's key, storage that pays its own rent in small parts (protocol 26), USDC, muxed addresses for exchanges, SEP-45 and SEP-24 for payouts, x402 for agents. The [page](site) has no server. It talks to Stellar and to Let's Encrypt. About a name that you type it asks the public name service, the register of its ending, and the website itself. For a `package.json` it asks npm, and for a page on GitHub it asks GitHub.
 
@@ -98,12 +99,12 @@ What it uses of Stellar: contract accounts whose signature is [delegated](contra
 cd site && npm test                     # addresses, tables, certificates, the list of letters
 npx playwright install chromium
 npm run test:pages                      # presses the real buttons and moves test dollars, about two minutes
-cd ../contracts && cargo test           # 109 tests
-python tools/mutants.py                 # takes 132 rules away, one at a time, and sees that a test notices each
+cd ../contracts && cargo test           # 112 tests
+python tools/mutants.py                 # takes 134 rules away, one at a time, and sees that a test notices each
 ```
 
 To build the contracts, get [stellar-cli 30 or newer](https://github.com/stellar/stellar-cli/releases) and run `stellar contract build`. What comes out has the same hashes as what runs: `sha256sum target/wasm32v1-none/release/*.wasm` and [`site/src/deployments.json`](site/src/deployments.json).
 
-On the Stellar test network: [counter](https://stellar.expert/explorer/testnet/contract/CDO5AACONKIY5373HVB5XYP2P5JWCPELGLJKMQF7HQG5NLOOI6UXPVCE), [clerk](https://stellar.expert/explorer/testnet/contract/CB46NMQ57TTAVMHBY54JFJH5PGVYRIAOHKC5CGYNLLLQFO754GOPW6CY), [invoice](https://stellar.expert/explorer/testnet/contract/CDGED4DA7JRGVASDAH3625KX6VJTYASJHPB5RPQHLUOJIDJ4DALLWJ53). The practice office has [its own](https://stellar.expert/explorer/testnet/contract/CB2RXMYNCL7OFQWDNMOOQMAFDIBX6K76I37W5D6NRC3IIKGJ6G2KEFEQ), with the same code.
+On the Stellar test network: [counter](https://stellar.expert/explorer/testnet/contract/CDO5AACONKIY5373HVB5XYP2P5JWCPELGLJKMQF7HQG5NLOOI6UXPVCE), [clerk](https://stellar.expert/explorer/testnet/contract/CB46NMQ57TTAVMHBY54JFJH5PGVYRIAOHKC5CGYNLLLQFO754GOPW6CY), [invoice](https://stellar.expert/explorer/testnet/contract/CDGED4DA7JRGVASDAH3625KX6VJTYASJHPB5RPQHLUOJIDJ4DALLWJ53), [porter](https://stellar.expert/explorer/testnet/contract/CA3WFS4ASARO2LWXR2RCAIPDKFYIP65R36RDEPZAN46TYUGQSP7H4GVZ). The practice office has [its own](https://stellar.expert/explorer/testnet/contract/CB2RXMYNCL7OFQWDNMOOQMAFDIBX6K76I37W5D6NRC3IIKGJ6G2KEFEQ), with the same code.
 
 Restante has no connection with Let's Encrypt, GitHub or the Stellar Development Foundation. Code: MIT.

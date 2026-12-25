@@ -23,6 +23,8 @@ Nobody outside this project has audited the contracts. They have no administrato
 - **A website is worth what is in its account.** Whoever holds a website for seven days, or 28 after an objection, gets the account with everything in it. Move money out that does not have to be there, and let `npm run watch` tell you when somebody else shows papers.
 - **A card's limit is for a period that begins with a payment.** Around the end of one, up to twice the limit can go in a short time.
 - **Only a letter is safe while nobody keeps a website.** A plain transfer from another app does not say who may recall it. For 90 days after a proof has run out it goes to the last keeper, who may have sold the site, and after that to whoever proves it next. The page posts letters. A card pays with plain transfers, so it asks for a proof unless its owner says otherwise.
+- **A name on GitHub can change hands.** If a package names no website, the page takes that of the account where its code is. Packages go on naming accounts that were renamed or given up, and somebody else can take such a name. So GitHub is asked whose the code is today, and the thanks go there. When it does not answer, the line is left out until the sender says otherwise. A letter to an account that later changes hands can be collected by the new one, and until then its sender can take it back.
+- **The porter brings back many letters with one signature.** It holds no money. It takes web addresses and works out the accounts by itself, so nobody can send it to a contract that only looks like one. Each account still asks for the approval of the sender and pays only the sender.
 - **Notes are public.** So are amounts and names.
 - **It proves who runs a website, not who they are.** `example-payments.com` may be anybody.
 - **Tokens decide for themselves.** The issuer of a dollar can freeze an account here like any other.
@@ -34,8 +36,8 @@ Nobody outside this project has audited the contracts. They have no administrato
 - The P-384 check runs against the 504 vectors of Project Wycheproof and against random numbers from another library.
 - Every byte of a real certificate is changed, one after the other. None passes.
 - 1,500 random calls by three people on three websites: no money appears or disappears, and whatever can be recalled can be paid.
-- `python contracts/tools/mutants.py` takes 132 rules away, one at a time, and checks that a test notices each.
-- The real certificates of the 328 best-known websites that use Let's Encrypt were shown to the live clerk. It read the 139 of the kind it knows, each for its own names and none for another. It refused the rest, which have other kinds of keys. The list is in [survey.csv](survey.csv).
+- `python contracts/tools/mutants.py` takes 134 rules away, one at a time, and checks that a test notices each.
+- The real certificates of the 328 best-known websites that use Let's Encrypt were shown to the live clerk. It read the 139 of the kind it knows, each for its own names and none for another. It refused the rest, which have other kinds of keys, except one that it was never shown because the network was busy. The list is in [survey.csv](survey.csv).
 - The page is tested in a browser on the live test network: the line is cut after the money has left, the page is closed on the way, two tabs share one wallet.
 
 ## Found something?
