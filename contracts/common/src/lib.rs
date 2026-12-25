@@ -7,16 +7,20 @@ pub mod name;
 /// Ledgers in a day.
 pub const DAY: u32 = 17_280;
 
-/// How long stored things are kept alive, and how much of that one call may pay for.
+/// How long stored things are kept alive, and how much of the code's rent one call may pay for.
 ///
-/// Storage on Stellar is rented. If one unlucky visitor had to pay for months of everybody's storage, sending five
-/// dollars could cost twenty. So a call adds at most a day to the shared parts. `site/tools/keep.mjs` pays the rest.
+/// Storage on Stellar is rented by the byte. What a website has here is small, and four months of it cost less than a
+/// tenth of an XLM. The code of the contracts is large and shared by everybody. If one unlucky visitor had to pay for
+/// months of it, sending five dollars could cost twenty, so a call adds at most a day. `site/tools/keep.mjs` pays the
+/// rest.
 pub const KEEP: u32 = 120 * DAY;
 pub const STEP: u32 = DAY;
 
-/// Adds a little time to the storage and the code of the contract that runs.
+/// Keeps the storage of the contract that runs for months, and adds a little time to its code.
 pub fn stay(env: &Env) {
-    env.storage().instance().extend_ttl_with_limits(KEEP, STEP / 4, STEP);
+    let (me, rent) = (env.current_contract_address(), env.deployer());
+    rent.extend_ttl_for_contract_instance_with_limits(me.clone(), KEEP, DAY, KEEP);
+    rent.extend_ttl_for_code_with_limits(me, KEEP, STEP / 4, STEP);
 }
 
 /// A certificate for one web address, after the clerk has checked it.

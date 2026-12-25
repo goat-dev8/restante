@@ -675,13 +675,16 @@ fn everything_is_announced() {
 
 #[test]
 fn sending_five_dollars_never_pays_for_months_of_storage() {
-    use soroban_sdk::testutils::storage::Instance;
+    use soroban_sdk::testutils::Deployer;
     let t = office();
-    let left = || t.env.as_contract(&t.desk.address, || t.env.storage().instance().get_ttl());
+    let code = || t.env.deployer().get_contract_code_ttl(&t.desk.address);
     t.env.ledger().with_mut(|l| l.sequence_number += l.min_persistent_entry_ttl - 1000);
-    let before = left();
+    let before = code();
     t.post(SHOP, 5);
-    assert!(left() > before && left() <= before + common::STEP, "{before} {}", left());
+    assert!(code() > before && code() <= before + common::STEP, "{before} {}", code());
+    // What belongs to one website is small, so it is paid for months ahead.
+    let shop = t.desk.address(&t.s(SHOP));
+    assert!(t.env.deployer().get_contract_instance_ttl(&shop) >= common::KEEP);
     let record = |t: &Office| {
         let site: BytesN<32> = t.env.crypto().sha256(&Bytes::from_slice(&t.env, SHOP.as_bytes())).into();
         t.env.as_contract(&t.desk.address, || t.env.storage().persistent().get_ttl(&crate::Key::Record(site)))

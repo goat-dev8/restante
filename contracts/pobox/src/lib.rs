@@ -10,7 +10,7 @@
 //! While nobody keeps it, a letter still belongs to its sender, who can recall it. Money that was sent here by a plain
 //! transfer cannot be recalled, because a transfer does not say who may.
 #![no_std]
-use common::{stay, DAY, KEEP};
+use common::{stay, KEEP};
 use soroban_sdk::{
     auth::{Context, CustomAccountInterface},
     contract, contracterror, contractevent, contractimpl, contracttype,
@@ -206,7 +206,7 @@ impl CustomAccountInterface for Pobox {
             return Err(Error::NotTheKeeper);
         }
         env.custom_account().delegate_auth(&to);
-        env.storage().instance().extend_ttl_with_limits(KEEP, DAY, 30 * DAY);
+        stay(&env);
         Ok(())
     }
 }

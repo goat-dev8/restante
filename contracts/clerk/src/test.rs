@@ -294,17 +294,17 @@ fn a_root_has_to_be_a_point_of_the_curve() {
 
 #[test]
 fn a_check_pays_for_a_day_of_storage_and_not_for_months() {
-    use soroban_sdk::testutils::{storage::Instance, Deployer};
+    use soroban_sdk::testutils::Deployer;
     let (w, ye1) = real();
     let at = &w.clerk.address;
-    let left = || w.env.as_contract(at, || w.env.storage().instance().get_ttl());
+    let left = || w.env.deployer().get_contract_code_ttl(at);
     w.env.ledger().with_mut(|l| {
         l.sequence_number += l.min_persistent_entry_ttl - 1000;
     });
     let before = left();
     w.check("eff.org", file!("eff.org.der"), &ye1).unwrap();
     assert!(left() > before && left() <= before + common::STEP, "{before} {}", left());
-    let _ = w.env.deployer().get_contract_code_ttl(at);
+    assert!(w.env.deployer().get_contract_instance_ttl(at) >= common::KEEP);
 }
 
 #[test]
