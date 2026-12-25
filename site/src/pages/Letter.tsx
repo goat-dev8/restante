@@ -58,6 +58,20 @@ export function Letter() {
       <Fold id="cheat">
         <Cheat />
       </Fold>
+      <Fold id="enclosed">
+        <h2>Enclosed</h2>
+        <ul className="enclosed">
+          {ENCLOSED.map(([to, title, text, go]) => (
+            <li key={to}>
+              <Link to={to}>
+                <h3>{title}</h3>
+                <p>{text}</p>
+                <span>{go}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Fold>
       <Fold id="trust">
         <h2>What if</h2>
         <dl className="letter__ifs">
@@ -101,6 +115,12 @@ export function Letter() {
     </div>
   );
 }
+
+const ENCLOSED = [
+  ['/invoice', 'An invoice with a new account number', 'Drop the file. If the website in it registered this file, you see so and can pay it. If one digit was changed on the way, nobody has ever sent it.', 'Check an invoice'],
+  ['/many', 'Twenty websites, one signature', 'A table of suppliers, or the package.json of your project, to thank the people whose work it is built on.', 'Post many'],
+  ['/card', 'A card for a colleague or a program', 'It pays the websites you name, up to a limit a day, and nobody else. A stolen key is worth what is left of today.', 'Make a card'],
+] as const;
 
 const IFS = [
   ['nobody ever comes for it?', 'Take it back whenever you like, unless you promised to leave it for a while. Nobody has to agree.'],

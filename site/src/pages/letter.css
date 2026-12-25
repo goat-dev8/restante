@@ -215,3 +215,53 @@
     padding-inline: calc(var(--edge) + 8px);
   }
 }
+/* Slips of paper that came in the same envelope */
+.enclosed {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(18px, 2.4vw, 34px);
+  margin-top: 34px;
+}
+.enclosed a {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 270px;
+  padding: 24px 24px 20px;
+  background: var(--tissue);
+  color: inherit;
+  text-decoration: none;
+  box-shadow: 0 16px 26px -18px rgb(36 16 38 / 0.55);
+  transition: transform 0.2s;
+}
+.enclosed li:nth-child(2) a {
+  background: var(--violet);
+  color: #fff;
+}
+.enclosed li:nth-child(3) a {
+  background: var(--red-ink);
+  color: #fff;
+}
+.enclosed a:hover {
+  transform: translateY(-4px);
+}
+.enclosed h3 {
+  font: 780 clamp(27px, 2.5vw, 37px)/1.04 var(--label);
+}
+.enclosed p {
+  margin: 14px 0 22px;
+}
+.enclosed span {
+  margin-top: auto;
+  font: 700 21px/1.2 var(--label);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 860px) {
+  .enclosed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .enclosed a {
+    min-height: 0;
+  }
+}
