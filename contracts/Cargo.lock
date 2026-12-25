@@ -305,6 +305,7 @@ dependencies = [
 name = "clerk"
 version = "1.0.0"
 dependencies = [
+ "common",
  "p256",
  "p384",
  "sha2",
@@ -317,6 +318,13 @@ name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
+
+[[package]]
+name = "common"
+version = "1.0.0"
+dependencies = [
+ "soroban-sdk",
+]
 
 [[package]]
 name = "const-oid"
@@ -341,6 +349,7 @@ name = "counter"
 version = "1.0.0"
 dependencies = [
  "clerk",
+ "common",
  "p256",
  "p384",
  "pobox",
@@ -1002,6 +1011,7 @@ checksum = "8e04e2fd2b8188ea827b32ef11de88377086d690286ab35747ef7f9bf3ccb590"
 name = "invoice"
 version = "1.0.0"
 dependencies = [
+ "common",
  "soroban-sdk",
 ]
 
@@ -1338,6 +1348,7 @@ dependencies = [
 name = "pobox"
 version = "1.0.0"
 dependencies = [
+ "common",
  "soroban-sdk",
 ]
 
@@ -2183,6 +2194,7 @@ dependencies = [
 name = "webcert"
 version = "1.0.0"
 dependencies = [
+ "p384",
  "sha2",
 ]
 

@@ -29,9 +29,12 @@ impl<'a> Der<'a> {
         (t == want).then_some(c)
     }
 
-    /// The next element with its header, if it has this tag. Otherwise nothing is read.
-    pub fn maybe(&mut self, want: u8) -> Read<&'a [u8]> {
-        (self.0.first() == Some(&want)).then(|| self.tag(want)).flatten()
+    /// A yes that may be missing. DER writes yes in one way, and never writes no.
+    pub fn yes(&mut self) -> Read<bool> {
+        if self.0.first() != Some(&1) {
+            return Some(false);
+        }
+        (self.tag(1)? == [0xff]).then_some(true)
     }
 
     pub fn end(&self) -> bool {
@@ -48,8 +51,12 @@ pub fn ecdsa(b: &[u8]) -> Read<([u8; 48], [u8; 48])> {
         if v.first()? & 0x80 != 0 {
             return None; // negative
         }
-        if v[0] == 0 && v.len() > 1 {
+        if v[0] == 0 {
+            // A zero in front only keeps a number from looking negative. Anywhere else it is a second spelling.
             v = &v[1..];
+            if v.first()? & 0x80 == 0 {
+                return None;
+            }
         }
         let mut o = [0u8; 48];
         o[48usize.checked_sub(v.len())?..].copy_from_slice(v);
@@ -69,7 +76,13 @@ pub fn time(tag: u8, b: &[u8]) -> Read<u64> {
     };
     let (m, d) = (num(&t[..2])?, num(&t[2..4])?);
     let (h, i, s) = (num(&t[4..6])?, num(&t[6..8])?, num(&t[8..10])?);
-    if t[10] != b'Z' || !(1970..2200).contains(&year) || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let longest = match m {
+        2 => 28 + leap as u64,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    if t[10] != b'Z' || !(1970..2200).contains(&year) || !(1..=12).contains(&m) || !(1..=longest).contains(&d) {
         return None;
     }
     if h > 23 || i > 59 || s > 59 {

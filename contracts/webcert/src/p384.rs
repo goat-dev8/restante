@@ -11,7 +11,7 @@ pub const POINTS: usize = 63;
 /// Bytes of a table: x then y of each point, big-endian.
 pub const TABLE: usize = POINTS * 96;
 
-/// The table of the curve's own base point. `scripts/base_table.py` makes the same bytes in another language.
+/// The table of the curve's own base point. `tools/base_table.py` makes it from the definition of the curve.
 static BASE: &[u8; TABLE] = include_bytes!("base.table");
 
 const P: Fe = [0xffffffff, 0, 0, 0xffffffff, 0xfffffffe, !0, !0, !0, !0, !0, !0, !0];

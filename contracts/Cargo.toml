@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["webcert", "clerk", "pobox", "counter", "invoice"]
+members = ["common", "webcert", "clerk", "pobox", "counter", "invoice"]
 
 [workspace.package]
 version = "1.0.0"

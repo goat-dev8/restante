@@ -41,9 +41,12 @@ pub struct Cert<'a> {
     pub until: u64,
     key: &'a [u8],
     authority: bool,
+    /// How many more authorities may stand below this one. Nothing is no limit.
+    below: Option<u8>,
     may_sign_certs: bool,
     may_sign: bool,
-    server: bool,
+    /// Whether the uses it is limited to include websites. Nothing means that it is not limited.
+    server: Option<bool>,
     names: Option<&'a [u8]>,
 }
 
@@ -80,9 +83,10 @@ impl<'a> Cert<'a> {
             until,
             key,
             authority: false,
+            below: None,
             may_sign_certs: false,
             may_sign: false,
-            server: false,
+            server: None,
             names: None,
         };
         let mut list = Der(t.tag(0xa3)?);
@@ -94,8 +98,11 @@ impl<'a> Cert<'a> {
         while !ext.end() {
             let mut e = Der(ext.tag(0x30)?);
             let id = e.tag(6)?;
-            let critical = e.maybe(1).is_some_and(|b| b == [0xff]);
+            let critical = e.yes()?;
             let mut value = Der(e.tag(4)?);
+            if !e.end() {
+                return None;
+            }
             let bit = match id {
                 KEY_USAGE => {
                     let b = value.tag(3)?;
@@ -108,14 +115,24 @@ impl<'a> Cert<'a> {
                     2
                 }
                 BASIC => {
-                    cert.authority = Der(value.tag(0x30)?).maybe(1).is_some_and(|b| b == [0xff]);
+                    let mut b = Der(value.tag(0x30)?);
+                    cert.authority = b.yes()?;
+                    if !b.end() {
+                        let [n @ 0..=127] = b.tag(2)? else { return None };
+                        cert.below = Some(*n);
+                    }
+                    if !b.end() {
+                        return None;
+                    }
                     4
                 }
                 EXT_USAGE => {
                     let mut u = Der(value.tag(0x30)?);
+                    let mut server = false;
                     while !u.end() {
-                        cert.server |= u.tag(6)? == SERVER;
+                        server |= u.tag(6)? == SERVER;
                     }
+                    cert.server = Some(server);
                     8
                 }
                 // A rule marked as critical that this reader does not know. This also stops the drafts that
@@ -123,8 +140,8 @@ impl<'a> Cert<'a> {
                 _ if critical => return None,
                 _ => 0,
             };
-            if seen & bit != 0 {
-                return None; // said twice
+            if seen & bit != 0 || bit != 0 && !value.end() {
+                return None; // said twice, or with something behind it
             }
             seen |= bit;
         }
@@ -140,24 +157,32 @@ impl<'a> Cert<'a> {
         p384::verify(table, &p384::from_be(&e), &p384::from_be(&r), &p384::from_be(&s), &p384::from_be(w))
     }
 
-    /// The P-384 key of an authority that may sign sites' certificates.
-    pub fn authority(&self) -> Read<&'a [u8; 96]> {
-        if !self.authority || !self.may_sign_certs {
+    /// The P-384 key of an authority that may sign websites' certificates, and how many more authorities may stand below
+    /// it.
+    pub fn authority(&self) -> Read<(&'a [u8; 96], Option<u8>)> {
+        if !self.authority || !self.may_sign_certs || self.server == Some(false) {
             return None;
         }
-        self.key.strip_prefix(P384)?.try_into().ok()
+        Some((self.key.strip_prefix(P384)?.try_into().ok()?, self.below))
     }
 
-    /// The one web address this certificate is for, and the site's P-256 key.
+    /// The site's P-256 key, if this certificate is for a website with this address.
     ///
-    /// Certificates with several names, a wildcard or no server use are refused: the claim page makes a certificate
-    /// for one address, and that is the only kind that counts.
-    pub fn site(&self) -> Read<(&'a [u8], &'a [u8; 64])> {
-        if self.authority || !self.may_sign || !self.server {
+    /// The address has to stand there as it is. A wildcard such as `*.example.com` counts for nothing: whoever runs
+    /// `example.com` need not be the one who runs `shop.example.com`.
+    pub fn site(&self, name: &[u8]) -> Read<&'a [u8; 64]> {
+        if self.authority || !self.may_sign || self.server != Some(true) {
             return None;
         }
-        let mut n = Der(self.names?);
-        let name = n.tag(0x82)?;
-        (n.end() && !name.contains(&b'*')).then_some((name, self.key.strip_prefix(P256)?.try_into().ok()?))
+        let mut names = Der(self.names?);
+        let mut found = false;
+        while !names.end() {
+            let (tag, n, _) = names.any()?;
+            found |= tag == 0x82 && n == name;
+        }
+        if !found {
+            return None;
+        }
+        self.key.strip_prefix(P256)?.try_into().ok()
     }
 }

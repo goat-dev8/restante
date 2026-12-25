@@ -1,0 +1,76 @@
+//! What the contracts say to each other, written down once.
+#![no_std]
+use soroban_sdk::{contractclient, contracterror, contracttype, Address, Bytes, BytesN, Env, String};
+
+pub mod name;
+
+/// Ledgers in a day.
+pub const DAY: u32 = 17_280;
+
+/// How long stored things are kept alive, and how much of that one call may pay for.
+///
+/// Storage on Stellar is rented. If one unlucky visitor had to pay for months of everybody's storage, sending five
+/// dollars could cost twenty. So a call adds at most a day to the shared parts. `site/tools/keep.mjs` pays the rest.
+pub const KEEP: u32 = 120 * DAY;
+pub const STEP: u32 = DAY;
+
+/// Adds a little time to the storage and the code of the contract that runs.
+pub fn stay(env: &Env) {
+    env.storage().instance().extend_ttl_with_limits(KEEP, STEP / 4, STEP);
+}
+
+/// A certificate for one web address, after the clerk has checked it.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Site {
+    /// The site's P-256 key.
+    pub key: BytesN<65>,
+    /// When the certificate starts and ends, in seconds since 1970.
+    pub from: u64,
+    pub until: u64,
+}
+
+/// Why the clerk refuses a certificate.
+#[contracterror]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum Refusal {
+    /// This is not a certificate of the kind that can be checked here.
+    Unreadable = 1,
+    /// The authority that should have signed it is not known here yet. Anybody can teach it with `learn`.
+    UnknownAuthority = 2,
+    /// The authority did not sign this.
+    BadSignature = 3,
+    /// It is not valid yet, or not any more.
+    OutOfDate = 4,
+    /// It belongs to a website, or to an authority that may not vouch for this.
+    NotAnAuthority = 5,
+    /// It is not for this web address.
+    OtherSite = 6,
+}
+
+/// Checks certificates.
+#[contractclient(name = "ClerkClient")]
+pub trait Clerk {
+    /// Whether `cert` is for the website `name`. `by` is the id of the authority that signed it, and `w` helps to check
+    /// the signature.
+    fn check(env: Env, name: String, cert: Bytes, by: BytesN<32>, w: BytesN<48>) -> Result<Site, Refusal>;
+}
+
+/// Knows who runs which website.
+#[contractclient(name = "CounterClient")]
+pub trait Counter {
+    fn resolve(env: Env, name: String) -> Option<Address>;
+    fn address(env: Env, name: String) -> Address;
+}
+
+/// The account of one website. Only the counter can call these three.
+#[contractclient(name = "PoboxClient")]
+pub trait Pobox {
+    /// Gives the account to somebody until a certain time. Everything in it is theirs now.
+    fn give(env: Env, keeper: Address, until: u64);
+    /// Nobody can use the account until it is given again.
+    fn lock(env: Env);
+    /// Remembers who sent money while nobody kept the account, so that they can recall it.
+    fn note(env: Env, from: Address, token: Address, amount: i128, note: String, firm: u64) -> Option<u32>;
+}
