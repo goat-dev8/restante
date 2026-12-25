@@ -110,7 +110,7 @@ function Check() {
       <div className="desk__say" role="status">
         <AnimatePresence mode="wait">
           {file && (
-            <motion.div key={file.name + (found ? found.length : '')} initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}>
+            <motion.div key={file.name + (found ? found.length : '')} ref={(e) => found && e?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })} initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}>
               {!found && !why && <p>Asking about {file.name}</p>}
               {why && <p className="no">{why}</p>}
               {found?.length === 0 && (

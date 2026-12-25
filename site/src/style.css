@@ -384,3 +384,8 @@ svg {
     padding: 8px 14px 9px;
   }
 }
+/* A few words inside of a sentence: they break like the rest of it. */
+p .quiet {
+  display: inline;
+  text-align: inherit;
+}

@@ -345,7 +345,7 @@ function Remark({ typed, read, seen, claimed, like, sure, poor, now, onSure, onR
     <>
       {like && !sure ? (
         <p className="no">
-          <b>This is not {like}.</b> It is {shown}, and it looks much like it.{' '}
+          <b>This is not {like}.</b> It is {shown}, which only looks like it.{' '}
           <button type="button" className="quiet" onClick={onSure}>
             I do mean {shown}
           </button>
