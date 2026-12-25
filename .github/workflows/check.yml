@@ -1,5 +1,7 @@
 name: check
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   site:
     runs-on: ubuntu-latest
@@ -9,17 +11,25 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: site/package-lock.json }
       - run: npm ci
+      - run: npm audit --omit=dev
       - run: npm test
       - run: npm run build
   contracts:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: contracts } }
+    env:
+      CLI: https://github.com/stellar/stellar-cli/releases/download/v30.1.0/stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: contracts }
-      - run: curl -sSfL https://github.com/stellar/stellar-cli/releases/download/v30.1.0/stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz | tar xz -C /usr/local/bin stellar
       - run: rustup target add wasm32v1-none
-      - run: stellar contract build
+      - run: cargo fmt --all --check
       - run: cargo test
       - run: cargo clippy --all-targets -- -D warnings
+      - run: python3 tools/base_table.py --check
+      - name: Build what runs on the network, and compare it with what the tests used
+        run: |
+          curl -sSfL "$CLI" | tar xz -C /usr/local/bin stellar
+          stellar contract build
+          cmp target/wasm32v1-none/release/pobox.wasm fixtures/pobox.wasm
