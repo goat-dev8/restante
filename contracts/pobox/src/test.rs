@@ -47,6 +47,9 @@ impl Counter {
     pub fn give(env: Env, pobox: Address, account: Address, until: u64) {
         PoboxClient::new(&env, &pobox).give(&account, &until);
     }
+    pub fn note(env: Env, pobox: Address, from: Address, token: Address, amount: i128) -> Option<u32> {
+        PoboxClient::new(&env, &pobox).note(&from, &token, &amount, &String::from_str(&env, "hello"), &0)
+    }
     pub fn lock(env: Env, pobox: Address) {
         PoboxClient::new(&env, &pobox).lock();
     }
@@ -136,7 +139,7 @@ fn the_keeper_spends_from_the_account_of_the_website() {
 fn nobody_spends_before_there_is_a_keeper() {
     let w = world();
     assert!(!w.pays(30, &[&w.owner]));
-    assert_eq!(PoboxClient::new(&w.env, &w.pobox).keeper(), None);
+    assert_eq!(PoboxClient::new(&w.env, &w.pobox).state().keeper, None);
 }
 
 #[test]
@@ -187,16 +190,85 @@ fn only_the_counter_gives_and_locks() {
     let pobox = PoboxClient::new(&w.env, &w.pobox);
     assert!(pobox.try_give(&w.owner, &2_000).is_err());
     assert!(pobox.try_lock().is_err());
+    assert!(pobox.try_note(&w.owner, &w.money.address, &5, &String::from_str(&w.env, ""), &0).is_err());
 }
 
 #[test]
-fn emptying_it_needs_the_keeper_and_pays_nobody_else() {
+fn the_keeper_can_pay_without_signing_for_another_account() {
     let w = world();
     let pobox = PoboxClient::new(&w.env, &w.pobox);
-    assert_eq!(pobox.try_empty(&w.money.address), Err(Ok(Error::NoKeeper)));
+    assert_eq!(pobox.try_send(&w.money.address, &w.shop, &1), Err(Ok(Error::NoKeeper)));
     w.counter.give(&w.pobox, &w.owner, &2_000);
-    assert!(pobox.try_empty(&w.money.address).is_err());
+    assert!(pobox.try_send(&w.money.address, &w.shop, &1).is_err());
     w.env.mock_all_auths();
-    assert_eq!(pobox.empty(&w.money.address), 100);
-    assert_eq!(w.money.balance(&w.owner), 100);
+    pobox.send(&w.money.address, &w.shop, &100);
+    assert_eq!((w.money.balance(&w.shop), w.money.balance(&w.pobox)), (100, 0));
+    assert!(pobox.try_send(&w.money.address, &w.shop, &1).is_err());
+}
+
+#[test]
+fn letters_are_remembered_only_while_nobody_keeps_the_account() {
+    let w = world();
+    let (pobox, from) = (PoboxClient::new(&w.env, &w.pobox), Address::generate(&w.env));
+    let note = |n: i128| w.counter.note(&w.pobox, &from, &w.money.address, &n);
+    assert_eq!((note(10), note(20)), (Some(0), Some(1)));
+    w.counter.give(&w.pobox, &w.owner, &2_000);
+    assert_eq!(note(30), None);
+    w.env.ledger().set_timestamp(2_001);
+    assert_eq!(note(40), Some(2));
+    let s = pobox.state();
+    assert_eq!((s.letters, s.done, s.keeper), (3, 2, None));
+    assert_eq!(
+        pobox.letters(&0, &9).iter().map(|(n, l)| (n, l.amount)).collect::<std::vec::Vec<_>>(),
+        [(0, 10), (1, 20), (2, 40)]
+    );
+    assert_eq!(
+        (pobox.letters(&1, &1).len(), pobox.letters(&3, &9).len(), pobox.letters(&u32::MAX, &u32::MAX).len()),
+        (1, 0, 0)
+    );
+
+    w.env.mock_all_auths();
+    assert_eq!(pobox.try_recall(&1), Err(Ok(Error::TooLate)));
+    pobox.recall(&2);
+    assert_eq!((w.money.balance(&from), w.money.balance(&w.pobox)), (40, 60));
+    assert_eq!(pobox.try_recall(&2), Err(Ok(Error::NoLetter)));
+}
+
+/// A token that asks for the same letter again while it is being paid back.
+#[contract]
+struct Again;
+#[contractimpl]
+impl Again {
+    pub fn balance(_env: Env, _id: Address) -> i128 {
+        0
+    }
+    pub fn transfer(env: Env, from: Address, _to: Address, _amount: i128) {
+        PoboxClient::new(&env, &from).recall(&0);
+    }
+}
+
+#[test]
+fn a_token_cannot_recall_a_letter_twice() {
+    let w = world();
+    let (pobox, token) = (PoboxClient::new(&w.env, &w.pobox), w.env.register(Again, ()));
+    w.counter.note(&w.pobox, &Address::generate(&w.env), &token, &5);
+    w.env.mock_all_auths();
+    assert!(pobox.try_recall(&0).is_err());
+}
+
+#[test]
+fn it_tells_what_happens_to_it() {
+    use soroban_sdk::{testutils::Events, Event};
+    let w = world();
+    let from = Address::generate(&w.env);
+    let heard = || w.env.events().all().filter_by_contract(&w.pobox).events().to_vec();
+    w.counter.note(&w.pobox, &from, &w.money.address, &5);
+    w.env.mock_all_auths();
+    PoboxClient::new(&w.env, &w.pobox).recall(&0);
+    let back = crate::Recalled { to: from, number: 0, token: w.money.address.clone(), amount: 5 };
+    assert_eq!(heard(), std::vec![back.to_xdr(&w.env, &w.pobox)]);
+    w.counter.give(&w.pobox, &w.owner, &2_000);
+    assert_eq!(heard(), std::vec![crate::Given { keeper: w.owner.clone(), until: 2_000 }.to_xdr(&w.env, &w.pobox)]);
+    w.counter.lock(&w.pobox);
+    assert_eq!(heard(), std::vec![crate::Locked {}.to_xdr(&w.env, &w.pobox)]);
 }
