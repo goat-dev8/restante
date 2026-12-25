@@ -27,44 +27,21 @@ const C384: &[u8] = &[0x06, 0x05, 0x2b, 0x81, 0x04, 0x00, 0x22];
 
 pub fn ext(id: &[u8], critical: bool, value: &[u8]) -> Vec<u8> {
     let yes = tlv(1, &[&[0xff]]);
-    tlv(
-        0x30,
-        &[
-            &tlv(6, &[id]),
-            if critical { &yes } else { &[] },
-            &tlv(4, &[value]),
-        ],
-    )
+    tlv(0x30, &[&tlv(6, &[id]), if critical { &yes } else { &[] }, &tlv(4, &[value])])
 }
 pub fn names(n: &[&str]) -> Vec<u8> {
     let all: Vec<Vec<u8>> = n.iter().map(|x| tlv(0x82, &[x.as_bytes()])).collect();
-    ext(
-        &[0x55, 0x1d, 0x11],
-        false,
-        &tlv(0x30, &all.iter().map(|v| v.as_slice()).collect::<Vec<_>>()),
-    )
+    ext(&[0x55, 0x1d, 0x11], false, &tlv(0x30, &all.iter().map(|v| v.as_slice()).collect::<Vec<_>>()))
 }
 pub fn usage(bits: u8) -> Vec<u8> {
-    ext(
-        &[0x55, 0x1d, 0x0f],
-        true,
-        &tlv(3, &[&[bits.trailing_zeros() as u8, bits]]),
-    )
+    ext(&[0x55, 0x1d, 0x0f], true, &tlv(3, &[&[bits.trailing_zeros() as u8, bits]]))
 }
 pub fn basic(ca: bool) -> Vec<u8> {
     let yes = tlv(1, &[&[0xff]]);
-    ext(
-        &[0x55, 0x1d, 0x13],
-        true,
-        &tlv(0x30, &[if ca { &yes } else { &[] }]),
-    )
+    ext(&[0x55, 0x1d, 0x13], true, &tlv(0x30, &[if ca { &yes } else { &[] }]))
 }
 pub fn server(id: u8) -> Vec<u8> {
-    ext(
-        &[0x55, 0x1d, 0x25],
-        false,
-        &tlv(0x30, &[&tlv(6, &[&[0x2b, 6, 1, 5, 5, 7, 3, id]])]),
-    )
+    ext(&[0x55, 0x1d, 0x25], false, &tlv(0x30, &[&tlv(6, &[&[0x2b, 6, 1, 5, 5, 7, 3, id]])]))
 }
 
 fn date(t: u64) -> Vec<u8> {
@@ -74,19 +51,10 @@ fn date(t: u64) -> Vec<u8> {
     let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
-    let (d, m) = (
-        doy - (153 * mp + 2) / 5 + 1,
-        if mp < 10 { mp + 3 } else { mp - 9 },
-    );
+    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
     let y = yoe + era * 400 + (m <= 2) as u64;
     let s = t % 86_400;
-    let text = std::format!(
-        "{:02}{m:02}{d:02}{:02}{:02}{:02}Z",
-        y % 100,
-        s / 3600,
-        s / 60 % 60,
-        s % 60
-    );
+    let text = std::format!("{:02}{m:02}{d:02}{:02}{:02}{:02}Z", y % 100, s / 3600, s / 60 % 60, s % 60);
     tlv(0x17, &[text.as_bytes()])
 }
 
@@ -94,17 +62,11 @@ pub fn key(n: u8) -> SigningKey {
     SigningKey::from_slice(&[n; 48]).unwrap()
 }
 pub fn point(k: &SigningKey) -> Vec<u8> {
-    k.verifying_key()
-        .to_encoded_point(false)
-        .as_bytes()
-        .to_vec()
+    k.verifying_key().to_encoded_point(false).as_bytes().to_vec()
 }
 pub fn site_key(n: u8) -> Vec<u8> {
     let k = p256::ecdsa::SigningKey::from_slice(&[n; 32]).unwrap();
-    k.verifying_key()
-        .to_encoded_point(false)
-        .as_bytes()
-        .to_vec()
+    k.verifying_key().to_encoded_point(false).as_bytes().to_vec()
 }
 
 /// A certificate for `subject` (a P-256 or P-384 point) with these extensions, signed by `by`.
@@ -126,28 +88,13 @@ pub fn cert(by: &SigningKey, subject: &[u8], from: u64, until: u64, ext: &[Vec<u
         ],
     );
     let sig: Signature = by.sign_prehash(&Sha384::digest(&body)).unwrap();
-    tlv(
-        0x30,
-        &[&body, &alg, &tlv(3, &[&[0], sig.to_der().as_bytes()])],
-    )
+    tlv(0x30, &[&body, &alg, &tlv(3, &[&[0], sig.to_der().as_bytes()])])
 }
 pub fn site(by: &SigningKey, name: &str) -> Vec<u8> {
-    cert(
-        by,
-        &site_key(9),
-        NOW - 3600,
-        NOW + 86_400,
-        &[usage(0x80), server(1), basic(false), names(&[name])],
-    )
+    cert(by, &site_key(9), NOW - 3600, NOW + 86_400, &[usage(0x80), server(1), basic(false), names(&[name])])
 }
 pub fn authority(by: &SigningKey, k: &SigningKey, until: u64) -> Vec<u8> {
-    cert(
-        by,
-        &point(k),
-        NOW - 86_400,
-        until,
-        &[usage(0x86), basic(true)],
-    )
+    cert(by, &point(k), NOW - 86_400, until, &[usage(0x86), basic(true)])
 }
 
 /// 1/s of the signature at the end of a certificate.

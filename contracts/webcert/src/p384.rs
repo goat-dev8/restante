@@ -14,15 +14,11 @@ pub const TABLE: usize = POINTS * 96;
 /// The table of the curve's own base point. `scripts/base_table.py` makes the same bytes in another language.
 static BASE: &[u8; TABLE] = include_bytes!("base.table");
 
-const P: Fe = [
-    0xffffffff, 0, 0, 0xffffffff, 0xfffffffe, !0, !0, !0, !0, !0, !0, !0,
-];
-const N: Fe = [
-    0xccc52973, 0xecec196a, 0x48b0a77a, 0x581a0db2, 0xf4372ddf, 0xc7634d81, !0, !0, !0, !0, !0, !0,
-];
+const P: Fe = [0xffffffff, 0, 0, 0xffffffff, 0xfffffffe, !0, !0, !0, !0, !0, !0, !0];
+const N: Fe = [0xccc52973, 0xecec196a, 0x48b0a77a, 0x581a0db2, 0xf4372ddf, 0xc7634d81, !0, !0, !0, !0, !0, !0];
 const B: Fe = [
-    0xd3ec2aef, 0x2a85c8ed, 0x8a2ed19d, 0xc656398d, 0x5013875a, 0x0314088f, 0xfe814112, 0x181d9c6e,
-    0xe3f82d19, 0x988e056b, 0xe23ee7e4, 0xb3312fa7,
+    0xd3ec2aef, 0x2a85c8ed, 0x8a2ed19d, 0xc656398d, 0x5013875a, 0x0314088f, 0xfe814112, 0x181d9c6e, 0xe3f82d19,
+    0x988e056b, 0xe23ee7e4, 0xb3312fa7,
 ];
 const ZERO: Fe = [0; 12];
 const ONE: Fe = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -106,10 +102,7 @@ fn wide(a: &Fe, b: &Fe) -> [u32; 24] {
         let mut c = 0u64;
         for j in 0..12 {
             // At most (2^32-1)^2 + 2(2^32-1) = 2^64-1, so this never overflows.
-            let t = x
-                .wrapping_mul(b[j] as u64)
-                .wrapping_add(r[i + j] as u64)
-                .wrapping_add(c);
+            let t = x.wrapping_mul(b[j] as u64).wrapping_add(r[i + j] as u64).wrapping_add(c);
             r[i + j] = t as u32;
             c = t >> 32;
         }
@@ -216,11 +209,7 @@ struct Point {
     y: Fe,
     z: Fe,
 }
-const NOWHERE: Point = Point {
-    x: ONE,
-    y: ONE,
-    z: ZERO,
-};
+const NOWHERE: Point = Point { x: ONE, y: ONE, z: ZERO };
 
 impl Point {
     fn double(&self) -> Point {
@@ -245,11 +234,7 @@ impl Point {
 
     fn plus(&self, q: &Affine) -> Point {
         if is_zero(&self.z) {
-            return Point {
-                x: q.x,
-                y: q.y,
-                z: ONE,
-            };
+            return Point { x: q.x, y: q.y, z: ONE };
         }
         let zz = sqr(&self.z);
         let u = mul(&q.x, &zz);
@@ -264,11 +249,7 @@ impl Point {
         let v = mul(&self.x, &hh);
         let x = sub(&sub(&sqr(&r), &hhh), &add(&v, &v));
         let y = sub(&mul(&r, &sub(&v, &x)), &mul(&self.y, &hhh));
-        Point {
-            x,
-            y,
-            z: mul(&self.z, &h),
-        }
+        Point { x, y, z: mul(&self.z, &h) }
     }
 }
 
@@ -286,11 +267,7 @@ pub fn on_curve(x: &Fe, y: &Fe) -> Option<Affine> {
 /// Computes the table of a key. Costs about as much as one ordinary check, once in the life of the key.
 pub fn table(q: &Affine, out: &mut [u8; TABLE]) {
     let mut p = [NOWHERE; POINTS];
-    let mut t = Point {
-        x: q.x,
-        y: q.y,
-        z: ONE,
-    };
+    let mut t = Point { x: q.x, y: q.y, z: ONE };
     let mut base = [*q; 6];
     let mut lone = [t; 6];
     for (i, l) in lone.iter_mut().enumerate() {
@@ -306,15 +283,8 @@ pub fn table(q: &Affine, out: &mut [u8; TABLE]) {
     for m in 1..=POINTS {
         let top = (usize::BITS - 1 - m.leading_zeros()) as usize;
         let rest = m & !(1 << top);
-        p[m - 1] = if rest == 0 {
-            Point {
-                x: base[top].x,
-                y: base[top].y,
-                z: ONE,
-            }
-        } else {
-            p[rest - 1].plus(&base[top])
-        };
+        p[m - 1] =
+            if rest == 0 { Point { x: base[top].x, y: base[top].y, z: ONE } } else { p[rest - 1].plus(&base[top]) };
     }
     flatten(&p, |i, a| {
         to_be(&a.x, &mut out[i * 96..i * 96 + 48]);
@@ -335,22 +305,13 @@ fn flatten<const K: usize>(p: &[Point; K], mut give: impl FnMut(usize, Affine)) 
         let zi = mul(&inv, &run[i]);
         inv = mul(&inv, &p[i].z);
         let zz = sqr(&zi);
-        give(
-            i,
-            Affine {
-                x: mul(&p[i].x, &zz),
-                y: mul(&p[i].y, &mul(&zz, &zi)),
-            },
-        );
+        give(i, Affine { x: mul(&p[i].x, &zz), y: mul(&p[i].y, &mul(&zz, &zi)) });
     }
 }
 
 fn pick(t: &[u8], m: usize) -> Affine {
     let o = (m - 1) * 96;
-    Affine {
-        x: from_be(&t[o..o + 48]),
-        y: from_be(&t[o + 48..o + 96]),
-    }
+    Affine { x: from_be(&t[o..o + 48]), y: from_be(&t[o + 48..o + 96]) }
 }
 
 fn teeth(k: &Fe, j: usize) -> usize {
@@ -364,13 +325,7 @@ fn teeth(k: &Fe, j: usize) -> usize {
 
 /// Checks a signature (r, s) on the digest `e`. `w` is 1/s mod n, found by the caller and proved here with one product.
 pub fn verify(key: &[u8; TABLE], e: &Fe, r: &Fe, s: &Fe, w: &Fe) -> bool {
-    if is_zero(r)
-        || is_zero(s)
-        || !less(r, &N)
-        || !less(s, &N)
-        || !less(w, &N)
-        || mul_n(s, w) != ONE
-    {
+    if is_zero(r) || is_zero(s) || !less(r, &N) || !less(s, &N) || !less(w, &N) || mul_n(s, w) != ONE {
         return false;
     }
     let u1 = mul_n(e, w);

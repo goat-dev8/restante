@@ -4,14 +4,14 @@
 //! the `clerk` contract has checked, and with a signature by the key inside it. From then on money for the address goes
 //! straight to the owner's account. Until the first claim, the money is still the sender's.
 //!
-//! Every web address also has a box: an ordinary Stellar address that `address` works out from the name. It is there
-//! before anybody claims the site, any wallet can pay it, and it stays the same when the owner moves to another account.
+//! Every web address also has an account of its own, the `pobox`. `address` works out where it is from the name alone, so
+//! any wallet can pay it before anybody has claimed the site. This contract decides who keeps it, and nothing else.
 //!
 //! No account has special powers here. The rules cannot be changed after the contract is deployed.
 #![no_std]
 use soroban_sdk::{
-    contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
-    token::TokenClient, xdr::ToXdr, Address, Bytes, BytesN, ContractExecutable, Env, String, Vec,
+    contract, contractclient, contracterror, contractevent, contractimpl, contracttype, token::TokenClient, xdr::ToXdr,
+    Address, Bytes, BytesN, ContractExecutable, Env, String, Vec,
 };
 
 #[cfg(test)]
@@ -33,6 +33,9 @@ const YEAR: u64 = 365 * 86_400;
 /// Longest web address there is.
 const LONGEST: usize = 253;
 const NOTE: u32 = 80;
+
+/// How long a sender can promise not to recall a letter.
+const FIRM: u64 = YEAR;
 
 #[contracterror]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -58,8 +61,10 @@ pub enum Error {
     Nothing = 9,
     /// The address is claimed, so this money belongs to the owner now.
     TooLate = 10,
-    /// The waiting time is not over.
+    /// The waiting time is not over, or the sender promised to leave the money until later.
     TooEarly = 11,
+    /// A sender can promise at most a year.
+    TooLong = 12,
 }
 
 /// What is known about one web address, once somebody has claimed it.
@@ -96,6 +101,8 @@ pub struct Held {
     pub amount: i128,
     pub at: u64,
     pub note: String,
+    /// The sender promised not to recall it before this time. Zero is no promise.
+    pub firm: u64,
 }
 
 /// One line of a list of payments.
@@ -105,6 +112,8 @@ pub struct Item {
     pub name: String,
     pub amount: i128,
     pub note: String,
+    /// Until when the sender promises not to recall it, in seconds since 1970. Zero is no promise.
+    pub firm: u64,
 }
 
 /// What the `clerk` contract says about a certificate.
@@ -120,6 +129,13 @@ pub struct Site {
 #[contractclient(name = "ClerkClient")]
 pub trait Clerk {
     fn read(env: Env, cert: Bytes, by: BytesN<32>, w: BytesN<48>) -> Site;
+}
+
+/// The account of one web address. Only this contract can call these two.
+#[contractclient(name = "PoboxClient")]
+pub trait Pobox {
+    fn give(env: Env, account: Address, until: u64);
+    fn lock(env: Env);
 }
 
 #[contracttype]
@@ -159,6 +175,7 @@ pub struct Posted {
     pub token: Address,
     pub amount: i128,
     pub note: String,
+    pub firm: u64,
 }
 
 /// The owner got money that was waiting.
@@ -210,6 +227,14 @@ pub struct Moved {
     pub account: Address,
 }
 
+/// The owner gave the web address back.
+#[contractevent]
+pub struct Released {
+    #[topic]
+    pub site: BytesN<32>,
+    pub name: String,
+}
+
 #[contract]
 pub struct Counter;
 
@@ -227,7 +252,7 @@ impl Counter {
     /// Money sent there has no note and no way back: it waits for the owner. What `post` sends can be recalled.
     pub fn address(env: Env, name: String) -> Result<Address, Error> {
         let id = id(&env, &name)?;
-        Ok(env.deployer().with_current_contract(id).deployed_address())
+        Ok(pobox(&env, &id))
     }
 
     /// Sends money to a web address. Returns its number if it has to wait, and nothing if it has arrived.
@@ -237,12 +262,7 @@ impl Counter {
     }
 
     /// The same for a list, with one signature.
-    pub fn post_all(
-        env: Env,
-        from: Address,
-        token: Address,
-        list: Vec<Item>,
-    ) -> Result<Vec<Option<u32>>, Error> {
+    pub fn post_all(env: Env, from: Address, token: Address, list: Vec<Item>) -> Result<Vec<Option<u32>>, Error> {
         from.require_auth();
         let mut done = Vec::new(&env);
         for item in list {
@@ -254,28 +274,19 @@ impl Counter {
     /// Returns money to its sender. Only while nobody has claimed the address.
     pub fn recall(env: Env, name: String, number: u32) -> Result<(), Error> {
         let id = id(&env, &name)?;
-        if record(&env, &id).is_some_and(|d| d.settled(env.ledger().timestamp())) {
+        let now = env.ledger().timestamp();
+        if record(&env, &id).is_some_and(|d| d.settled(now)) {
             return Err(Error::TooLate);
         }
         let slot = Key::Held(id.clone(), number);
-        let held: Held = env
-            .storage()
-            .persistent()
-            .get(&slot)
-            .ok_or(Error::Nothing)?;
+        let held: Held = env.storage().persistent().get(&slot).ok_or(Error::Nothing)?;
         held.from.require_auth();
-        env.storage().persistent().remove(&slot);
-        TokenClient::new(&env, &held.token).transfer(
-            &env.current_contract_address(),
-            &held.from,
-            &held.amount,
-        );
-        Recalled {
-            site: id,
-            name,
-            number,
+        if now < held.firm {
+            return Err(Error::TooEarly);
         }
-        .publish(&env);
+        env.storage().persistent().remove(&slot);
+        TokenClient::new(&env, &held.token).transfer(&env.current_contract_address(), &held.from, &held.amount);
+        Recalled { site: id, name, number }.publish(&env);
         Ok(())
     }
 
@@ -306,69 +317,39 @@ impl Counter {
             return Err(Error::Stale);
         }
         let text = Self::message(env.clone(), name.clone(), to.clone());
-        env.crypto()
-            .secp256r1_verify(&site.key, &env.crypto().sha256(&text), &low(&env, &sig));
+        env.crypto().secp256r1_verify(&site.key, &env.crypto().sha256(&text), &low(&env, &sig));
 
         let known = record(&env, &id);
         if known.is_none() {
             let code: BytesN<32> = env.storage().instance().get(&Key::Box).unwrap();
             let args = (env.current_contract_address(), name.clone());
-            env.deployer()
-                .with_current_contract(id.clone())
-                .deploy_contract(ContractExecutable::Wasm(code), args);
+            env.deployer().with_current_contract(id.clone()).deploy_contract(ContractExecutable::Wasm(code), args);
         }
         let next = match known {
-            None => Record {
-                name: name.clone(),
-                account: to.clone(),
-                since: now,
-                proved: now,
-                turn: 1,
-                next: None,
-                at: 0,
-            },
-            Some(d) if d.account == to => Record {
-                proved: now,
-                turn: d.turn + 1,
-                next: None,
-                at: 0,
-                ..d
-            },
+            None => {
+                Record { name: name.clone(), account: to.clone(), since: now, proved: now, turn: 1, next: None, at: 0 }
+            }
+            Some(d) if d.account == to => Record { proved: now, turn: d.turn + 1, next: None, at: 0, ..d },
+            // Given back by its owner, so nobody is left to ask.
+            Some(d) if d.proved == 0 => {
+                Record { account: to.clone(), proved: now, turn: d.turn + 1, next: None, at: 0, ..d }
+            }
             Some(d) => {
                 let wait: u64 = env.storage().instance().get(&Key::Wait).unwrap();
-                Record {
-                    turn: d.turn + 1,
-                    next: Some(to.clone()),
-                    at: now + wait,
-                    ..d
-                }
+                Record { turn: d.turn + 1, next: Some(to.clone()), at: now + wait, ..d }
             }
         };
-        save(&env, &id, &next);
+        keep(&env, &id, &next);
         match next.next {
-            None => Claimed {
-                site: id,
-                name,
-                account: to,
-            }
-            .publish(&env),
-            Some(_) => Contested {
-                site: id,
-                name,
-                to,
-                at: next.at,
-            }
-            .publish(&env),
+            None => Claimed { site: id, name, account: to }.publish(&env),
+            Some(_) => Contested { site: id, name, to, at: next.at }.publish(&env),
         }
         Ok(next)
     }
 
     /// The text that the certificate's key must sign to send the money of `name` to `to`.
     pub fn message(env: Env, name: String, to: Address) -> Bytes {
-        let turn = id(&env, &name)
-            .ok()
-            .and_then(|i| record(&env, &i))
-            .map_or(0, |d| d.turn);
+        let turn = id(&env, &name).ok().and_then(|i| record(&env, &i)).map_or(0, |d| d.turn);
         let mut b = Bytes::from_slice(&env, b"restante claim v1\n");
         b.append(&env.ledger().network_id().into());
         b.append(&env.current_contract_address().to_xdr(&env));
@@ -390,13 +371,8 @@ impl Counter {
         let wait: u64 = env.storage().instance().get(&Key::Wait).unwrap();
         d.proved = d.at - wait;
         d.account = to.clone();
-        save(&env, &id, &d);
-        Moved {
-            site: id,
-            name,
-            account: to,
-        }
-        .publish(&env);
+        keep(&env, &id, &d);
+        Moved { site: id, name, account: to }.publish(&env);
         Ok(())
     }
 
@@ -410,13 +386,21 @@ impl Counter {
         }
         d.account = to.clone();
         d.turn += 1;
+        keep(&env, &id, &d);
+        Moved { site: id, name, account: to }.publish(&env);
+        Ok(())
+    }
+
+    /// The owner gives the web address back. Money for it is held again, and its account is locked until the next claim.
+    pub fn release(env: Env, name: String) -> Result<(), Error> {
+        let id = id(&env, &name)?;
+        let mut d = record(&env, &id).ok_or(Error::Unclaimed)?;
+        d.account.require_auth();
+        // The record stays, so that its turn never goes back and an old signature never works again.
+        (d.proved, d.turn, d.next, d.at) = (0, d.turn + 1, None, 0);
         save(&env, &id, &d);
-        Moved {
-            site: id,
-            name,
-            account: to,
-        }
-        .publish(&env);
+        PoboxClient::new(&env, &pobox(&env, &id)).lock();
+        Released { site: id, name }.publish(&env);
         Ok(())
     }
 
@@ -425,11 +409,7 @@ impl Counter {
         let id = id(&env, &name)?;
         let d = record(&env, &id).ok_or(Error::Unclaimed)?;
         if !d.settled(env.ledger().timestamp()) {
-            return Err(if d.next.is_some() {
-                Error::Moving
-            } else {
-                Error::Unclaimed
-            });
+            return Err(if d.next.is_some() { Error::Moving } else { Error::Unclaimed });
         }
         let store = env.storage().persistent();
         let mut done = 0;
@@ -440,9 +420,7 @@ impl Counter {
             };
             let token = TokenClient::new(&env, &held.token);
             // An account that cannot hold this money yet must not block the rest.
-            if token.try_transfer(&env.current_contract_address(), &d.account, &held.amount)
-                != Ok(Ok(()))
-            {
+            if token.try_transfer(&env.current_contract_address(), &d.account, &held.amount) != Ok(Ok(())) {
                 continue;
             }
             store.remove(&slot);
@@ -462,9 +440,7 @@ impl Counter {
 
     /// The account of a web address, if its owner proved it in the last year and nobody contests it.
     pub fn resolve(env: Env, name: String) -> Option<Address> {
-        record(&env, &id(&env, &name).ok()?)
-            .filter(|d| d.settled(env.ledger().timestamp()))
-            .map(|d| d.account)
+        record(&env, &id(&env, &name).ok()?).filter(|d| d.settled(env.ledger().timestamp())).map(|d| d.account)
     }
 
     /// Everything known about a web address.
@@ -492,7 +468,7 @@ impl Counter {
 }
 
 fn put(env: &Env, from: &Address, token: &Address, item: Item) -> Result<Option<u32>, Error> {
-    let Item { name, amount, note } = item;
+    let Item { name, amount, note, firm } = item;
     let id = id(env, &name)?;
     if amount <= 0 {
         return Err(Error::BadAmount);
@@ -500,21 +476,16 @@ fn put(env: &Env, from: &Address, token: &Address, item: Item) -> Result<Option<
     if note.len() > NOTE {
         return Err(Error::LongNote);
     }
+    if firm > env.ledger().timestamp().saturating_add(FIRM) {
+        return Err(Error::TooLong);
+    }
     let money = TokenClient::new(env, token);
     if let Some(d) = record(env, &id).filter(|d| d.settled(env.ledger().timestamp())) {
         // If the owner's account cannot hold this money yet, it is held, as if nobody had claimed the address.
         if money.try_transfer(from, &d.account, &amount) == Ok(Ok(())) {
             save(env, &id, &d);
-            Delivered {
-                site: id,
-                name,
-                from: from.clone(),
-                to: d.account,
-                token: token.clone(),
-                amount,
-                note,
-            }
-            .publish(env);
+            Delivered { site: id, name, from: from.clone(), to: d.account, token: token.clone(), amount, note }
+                .publish(env);
             return Ok(None);
         }
     }
@@ -522,31 +493,14 @@ fn put(env: &Env, from: &Address, token: &Address, item: Item) -> Result<Option<
     let store = env.storage().persistent();
     let number = count(env, &id);
     let (slot, tally) = (Key::Held(id.clone(), number), Key::Count(id.clone()));
-    let held = Held {
-        from: from.clone(),
-        token: token.clone(),
-        amount,
-        at: env.ledger().timestamp(),
-        note,
-    };
+    let held = Held { from: from.clone(), token: token.clone(), amount, at: env.ledger().timestamp(), note, firm };
     store.set(&slot, &held);
     store.set(&tally, &(number + 1));
     for k in [&slot, &tally] {
         store.extend_ttl(k, 30 * DAY, 120 * DAY);
     }
-    let Held {
-        from, token, note, ..
-    } = held;
-    Posted {
-        site: id,
-        name,
-        number,
-        from,
-        token,
-        amount,
-        note,
-    }
-    .publish(env);
+    let Held { from, token, note, .. } = held;
+    Posted { site: id, name, number, from, token, amount, note, firm }.publish(env);
     Ok(Some(number))
 }
 
@@ -555,19 +509,28 @@ fn record(env: &Env, id: &BytesN<32>) -> Option<Record> {
 }
 
 fn count(env: &Env, id: &BytesN<32>) -> u32 {
-    env.storage()
-        .persistent()
-        .get(&Key::Count(id.clone()))
-        .unwrap_or(0)
+    env.storage().persistent().get(&Key::Count(id.clone())).unwrap_or(0)
 }
 
 fn save(env: &Env, id: &BytesN<32>, d: &Record) {
     let slot = Key::Record(id.clone());
     env.storage().persistent().set(&slot, d);
-    env.storage()
-        .persistent()
-        .extend_ttl(&slot, 30 * DAY, 120 * DAY);
+    env.storage().persistent().extend_ttl(&slot, 30 * DAY, 120 * DAY);
     env.storage().instance().extend_ttl(30 * DAY, 120 * DAY);
+}
+
+/// Saves who owns a web address, and gives the account of the site to them. While the owner is in doubt it is locked.
+fn keep(env: &Env, id: &BytesN<32>, d: &Record) {
+    save(env, id, d);
+    let it = PoboxClient::new(env, &pobox(env, id));
+    match d.next {
+        None => it.give(&d.account, &d.proved.saturating_add(YEAR)),
+        Some(_) => it.lock(),
+    }
+}
+
+fn pobox(env: &Env, id: &BytesN<32>) -> Address {
+    env.deployer().with_current_contract(id.clone()).deployed_address()
 }
 
 /// Checks a web address and gives it a fixed-size id. One address has one spelling, so it is one site.
@@ -593,10 +556,7 @@ fn is_web_address(b: &[u8]) -> bool {
         if l.len() > 63 || !edge(l.first()) || !edge(l.last()) {
             return false;
         }
-        if !l
-            .iter()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
-        {
+        if !l.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-') {
             return false;
         }
         labels += 1;
@@ -609,8 +569,8 @@ fn is_web_address(b: &[u8]) -> bool {
 /// The network takes only the smaller of the two valid forms of a P-256 signature. Browsers give either.
 fn low(env: &Env, sig: &BytesN<64>) -> BytesN<64> {
     const N: [u8; 32] = [
-        0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xbc,
-        0xe6, 0xfa, 0xad, 0xa7, 0x17, 0x9e, 0x84, 0xf3, 0xb9, 0xca, 0xc2, 0xfc, 0x63, 0x25, 0x51,
+        0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xbc, 0xe6, 0xfa, 0xad,
+        0xa7, 0x17, 0x9e, 0x84, 0xf3, 0xb9, 0xca, 0xc2, 0xfc, 0x63, 0x25, 0x51,
     ];
     let mut g = sig.to_array();
     let mut t = [0u8; 32];

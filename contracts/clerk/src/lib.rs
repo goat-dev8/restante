@@ -5,8 +5,7 @@
 //! and which key belongs to it? Nobody owns this contract and nobody can add an authority by hand.
 #![no_std]
 use soroban_sdk::{
-    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, Bytes,
-    BytesN, Env, String,
+    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, Bytes, BytesN, Env, String,
 };
 use webcert::{p384, Cert, MOST};
 
@@ -80,12 +79,7 @@ impl Clerk {
     }
 
     /// Learns an authority from its certificate. `by` is the id of the authority that signed it. Anyone may call this.
-    pub fn learn(
-        env: Env,
-        cert: Bytes,
-        by: BytesN<32>,
-        w: BytesN<48>,
-    ) -> Result<BytesN<32>, Error> {
+    pub fn learn(env: Env, cert: Bytes, by: BytesN<32>, w: BytesN<48>) -> Result<BytesN<32>, Error> {
         let mut room = [0u8; MOST];
         let c = open(&cert, &mut room)?;
         let parent = check(&env, &c, &by, &w)?;
@@ -93,21 +87,13 @@ impl Clerk {
         // An authority never outlives the one that vouched for it.
         let until = c.until.min(parent);
         let id = keep(&env, key, until);
-        Learned {
-            id: id.clone(),
-            by,
-            until,
-        }
-        .publish(&env);
+        Learned { id: id.clone(), by, until }.publish(&env);
         Ok(id)
     }
 
     /// Until when an authority is good, if it is known. Its id is the SHA-256 of its key.
     pub fn authority(env: Env, id: BytesN<32>) -> Option<u64> {
-        env.storage()
-            .persistent()
-            .get::<_, Authority>(&Key::Authority(id))
-            .map(|a| a.until)
+        env.storage().persistent().get::<_, Authority>(&Key::Authority(id)).map(|a| a.until)
     }
 
     /// Checks a website's certificate and says what is in it.
@@ -163,13 +149,7 @@ fn keep(env: &Env, key: &[u8; 96], until: u64) -> BytesN<32> {
             .unwrap_or_else(|| panic_with_error!(env, Error::Unreadable));
         let mut table = [0u8; p384::TABLE];
         p384::table(&point, &mut table);
-        store.set(
-            &slot,
-            &Authority {
-                until,
-                table: Bytes::from_slice(env, &table),
-            },
-        );
+        store.set(&slot, &Authority { until, table: Bytes::from_slice(env, &table) });
         store.extend_ttl(&slot, 30 * DAY, 120 * DAY);
     }
     id

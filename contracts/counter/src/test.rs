@@ -37,13 +37,8 @@ fn office() -> Office<'static> {
     let xy = maker::point(&maker::key(1))[1..].to_vec();
     let key: BytesN<96> = Bytes::from_slice(&env, &xy).try_into().unwrap();
     let lock = env.register(clerk::Clerk, (key, NOW + 10 * 365 * 86_400));
-    let id = env.register(
-        Counter,
-        (lock, env.deployer().upload_contract_wasm(POBOX), WAIT),
-    );
-    let asset = env
-        .register_stellar_asset_contract_v2(Address::generate(&env))
-        .address();
+    let id = env.register(Counter, (lock, env.deployer().upload_contract_wasm(POBOX), WAIT));
+    let asset = env.register_stellar_asset_contract_v2(Address::generate(&env)).address();
     let sender = Address::generate(&env);
     StellarAssetClient::new(&env, &asset).mint(&sender, &1_000);
     Office {
@@ -61,15 +56,10 @@ impl Office<'_> {
         String::from_str(&self.env, x)
     }
     fn item(&self, name: &str, amount: i128) -> Item {
-        Item {
-            name: self.s(name),
-            amount,
-            note: self.s("Invoice 1042"),
-        }
+        Item { name: self.s(name), amount, note: self.s("Invoice 1042"), firm: 0 }
     }
     fn post(&self, name: &str, amount: i128) -> Option<u32> {
-        self.desk
-            .post(&self.sender, &self.money.address, &self.item(name, amount))
+        self.desk.post(&self.sender, &self.money.address, &self.item(name, amount))
     }
     fn sign(&self, key: u8, name: &str, to: &Address) -> BytesN<64> {
         let text: Vec<u8> = self.desk.message(&self.s(name), to).iter().collect();
@@ -77,22 +67,9 @@ impl Office<'_> {
         let sig: Signature = k.sign_prehash(&Sha256::digest(&text)).unwrap();
         BytesN::from_array(&self.env, &sig.to_bytes().into())
     }
-    fn claim_with(
-        &self,
-        name: &str,
-        cert: &[u8],
-        to: &Address,
-        sig: &BytesN<64>,
-    ) -> Result<(), Error> {
+    fn claim_with(&self, name: &str, cert: &[u8], to: &Address, sig: &BytesN<64>) -> Result<(), Error> {
         let c = Bytes::from_slice(&self.env, cert);
-        match self.desk.try_claim(
-            &self.s(name),
-            &c,
-            &self.root,
-            &hint(&self.env, cert),
-            to,
-            sig,
-        ) {
+        match self.desk.try_claim(&self.s(name), &c, &self.root, &hint(&self.env, cert), to, sig) {
             Ok(_) => Ok(()),
             Err(e) => Err(e.expect("the network refused the signature")),
         }
@@ -118,10 +95,7 @@ fn money_waits_then_the_owner_gets_it_and_the_next_payment_arrives_at_once() {
     let owner = t.someone();
     assert_eq!(t.post(SHOP, 5), Some(0));
     assert_eq!(t.post(SHOP, 7), Some(1));
-    assert_eq!(
-        (t.money.balance(&t.sender), t.money.balance(&t.id)),
-        (988, 12)
-    );
+    assert_eq!((t.money.balance(&t.sender), t.money.balance(&t.id)), (988, 12));
     assert_eq!(t.desk.resolve(&t.s(SHOP)), None);
 
     t.claim(SHOP, &owner).unwrap();
@@ -166,10 +140,7 @@ fn a_box_waits_while_the_owner_changes() {
     t.money.transfer(&t.sender, &pobox, &9);
     t.claim(SHOP, &t.someone()).unwrap();
     let its = pobox::PoboxClient::new(&t.env, &pobox);
-    assert_eq!(
-        its.try_empty(&t.money.address),
-        Err(Ok(pobox::Error::Unclaimed))
-    );
+    assert_eq!(its.try_empty(&t.money.address), Err(Ok(pobox::Error::NoKeeper)));
     assert_eq!(t.money.balance(&pobox), 9);
 }
 
@@ -179,10 +150,7 @@ fn every_web_address_has_its_own_box() {
     let a = t.desk.address(&t.s("a.example"));
     assert_ne!(a, t.desk.address(&t.s("b.example")));
     assert_eq!(a, t.desk.address(&t.s("a.example")));
-    assert_eq!(
-        t.desk.try_address(&t.s("A.example")),
-        Err(Ok(Error::BadName))
-    );
+    assert_eq!(t.desk.try_address(&t.s("A.example")), Err(Ok(Error::BadName)));
 }
 
 #[test]
@@ -212,10 +180,7 @@ fn a_thief_with_a_real_certificate_for_another_site_is_refused() {
     let thief = t.someone();
     t.post(SHOP, 5);
     let cert = t.fresh("thief.example", NOW);
-    assert_eq!(
-        t.claim_with(SHOP, &cert, &thief, &t.sign(9, SHOP, &thief)),
-        Err(Error::OtherSite)
-    );
+    assert_eq!(t.claim_with(SHOP, &cert, &thief, &t.sign(9, SHOP, &thief)), Err(Error::OtherSite));
 }
 
 #[test]
@@ -224,15 +189,9 @@ fn an_old_certificate_is_refused() {
     let to = t.someone();
     let cert = t.fresh(SHOP, NOW);
     t.env.ledger().set_timestamp(NOW - 3600 + FRESH + 1);
-    assert_eq!(
-        t.claim_with(SHOP, &cert, &to, &t.sign(9, SHOP, &to)),
-        Err(Error::Stale)
-    );
+    assert_eq!(t.claim_with(SHOP, &cert, &to, &t.sign(9, SHOP, &to)), Err(Error::Stale));
     t.env.ledger().set_timestamp(NOW - 3600 + FRESH);
-    assert_eq!(
-        t.claim_with(SHOP, &cert, &to, &t.sign(9, SHOP, &to)),
-        Ok(())
-    );
+    assert_eq!(t.claim_with(SHOP, &cert, &to, &t.sign(9, SHOP, &to)), Ok(()));
 }
 
 #[test]
@@ -242,10 +201,7 @@ fn the_kind_that_an_earlier_owner_could_still_get_is_refused() {
     use maker::*;
     let ext = [usage(0x80), server(1), basic(false), names(&[SHOP])];
     let long = cert(&key(1), &site_key(9), NOW - 3600, NOW + 89 * 86_400, &ext);
-    assert_eq!(
-        t.claim_with(SHOP, &long, &to, &t.sign(9, SHOP, &to)),
-        Err(Error::Stale)
-    );
+    assert_eq!(t.claim_with(SHOP, &long, &to, &t.sign(9, SHOP, &to)), Err(Error::Stale));
 }
 
 #[test]
@@ -258,10 +214,7 @@ fn a_proof_lasts_a_year() {
     t.env.ledger().set_timestamp(NOW + 365 * 86_400 + 1);
     assert_eq!(t.desk.resolve(&t.s(SHOP)), None);
     assert_eq!(t.post(SHOP, 2), Some(0));
-    assert_eq!(
-        t.desk.try_hand_over(&t.s(SHOP), &vec![&t.env, 0]),
-        Err(Ok(Error::Unclaimed))
-    );
+    assert_eq!(t.desk.try_hand_over(&t.s(SHOP), &vec![&t.env, 0]), Err(Ok(Error::Unclaimed)));
     t.claim(SHOP, &owner).unwrap();
     assert_eq!(t.desk.hand_over(&t.s(SHOP), &vec![&t.env, 0]), 1);
     assert_eq!(t.money.balance(&owner), 3);
@@ -274,10 +227,7 @@ fn a_certificate_from_nobody_is_refused() {
     use maker::*;
     let ext = [usage(0x80), server(1), basic(false), names(&[SHOP])];
     let own = cert(&key(77), &site_key(9), NOW - 60, NOW + 60, &ext);
-    assert_eq!(
-        t.claim_with(SHOP, &own, &to, &t.sign(9, SHOP, &to)),
-        Err(Error::BadCertificate)
-    );
+    assert_eq!(t.claim_with(SHOP, &own, &to, &t.sign(9, SHOP, &to)), Err(Error::BadCertificate));
 }
 
 #[test]
@@ -302,8 +252,7 @@ fn a_signature_works_once() {
     let t = office();
     let (first, second) = (t.someone(), t.someone());
     let sig = t.sign(9, SHOP, &first);
-    t.claim_with(SHOP, &t.fresh(SHOP, NOW), &first, &sig)
-        .unwrap();
+    t.claim_with(SHOP, &t.fresh(SHOP, NOW), &first, &sig).unwrap();
     t.desk.move_to(&t.s(SHOP), &second);
     // Without the turn in the message, this old proof would start a change back to the first account.
     let _ = t.claim_with(SHOP, &t.fresh(SHOP, NOW), &first, &sig);
@@ -327,10 +276,7 @@ fn a_new_owner_waits_and_money_waits_too() {
     t.claim(SHOP, &new).unwrap();
     assert_eq!(t.desk.resolve(&t.s(SHOP)), None);
     assert_eq!(t.post(SHOP, 5), Some(0));
-    assert_eq!(
-        t.desk.try_hand_over(&t.s(SHOP), &vec![&t.env, 0]),
-        Err(Ok(Error::Moving))
-    );
+    assert_eq!(t.desk.try_hand_over(&t.s(SHOP), &vec![&t.env, 0]), Err(Ok(Error::Moving)));
     assert_eq!(t.desk.try_settle(&t.s(SHOP)), Err(Ok(Error::TooEarly)));
     assert_eq!(t.desk.try_move_to(&t.s(SHOP), &old), Err(Ok(Error::Moving)));
 
@@ -360,12 +306,8 @@ fn a_list_is_paid_with_one_signature() {
     let t = office();
     let owner = t.someone();
     t.claim("claimed.example", &owner).unwrap();
-    let list = vec![
-        &t.env,
-        t.item("claimed.example", 10),
-        t.item("unclaimed.example", 20),
-        t.item("claimed.example", 1),
-    ];
+    let list =
+        vec![&t.env, t.item("claimed.example", 10), t.item("unclaimed.example", 20), t.item("claimed.example", 1)];
     let done = t.desk.post_all(&t.sender, &t.money.address, &list);
     assert_eq!(done, vec![&t.env, None, Some(0), None]);
     assert_eq!((t.money.balance(&owner), t.money.balance(&t.id)), (11, 20));
@@ -392,52 +334,26 @@ fn one_address_has_one_spelling() {
         &long,
     ];
     for name in bad {
-        let r = t
-            .desk
-            .try_post(&t.sender, &t.money.address, &t.item(name, 1));
+        let r = t.desk.try_post(&t.sender, &t.money.address, &t.item(name, 1));
         assert_eq!(r, Err(Ok(Error::BadName)), "{name}");
     }
-    for name in [
-        "a.co",
-        "xn--exmple-cua.com",
-        "a-b.c-d.example",
-        "1.example",
-        "3com.com",
-    ] {
+    for name in ["a.co", "xn--exmple-cua.com", "a-b.c-d.example", "1.example", "3com.com"] {
         assert_eq!(t.post(name, 1), Some(0), "{name}");
     }
-    let longest = std::format!(
-        "{}.{}.{}.{}",
-        "a".repeat(63),
-        "b".repeat(63),
-        "c".repeat(63),
-        "d".repeat(61)
-    );
+    let longest = std::format!("{}.{}.{}.{}", "a".repeat(63), "b".repeat(63), "c".repeat(63), "d".repeat(61));
     assert_eq!(t.post(&longest, 1), Some(0));
-    assert_eq!(
-        t.desk.try_count(&t.s(&(longest + "d"))),
-        Err(Ok(Error::BadName))
-    );
+    assert_eq!(t.desk.try_count(&t.s(&(longest + "d"))), Err(Ok(Error::BadName)));
 }
 
 #[test]
 fn nothing_and_less_than_nothing_are_refused() {
     let t = office();
     for amount in [0, -5] {
-        let r = t
-            .desk
-            .try_post(&t.sender, &t.money.address, &t.item(SHOP, amount));
+        let r = t.desk.try_post(&t.sender, &t.money.address, &t.item(SHOP, amount));
         assert_eq!(r, Err(Ok(Error::BadAmount)));
     }
     let note = t.s(&"n".repeat(81));
-    let r = t.desk.try_post(
-        &t.sender,
-        &t.money.address,
-        &Item {
-            note,
-            ..t.item(SHOP, 1)
-        },
-    );
+    let r = t.desk.try_post(&t.sender, &t.money.address, &Item { note, ..t.item(SHOP, 1) });
     assert_eq!(r, Err(Ok(Error::LongNote)));
 }
 
@@ -460,11 +376,7 @@ fn no_order_of_calls_creates_or_loses_money() {
             let who = &people[dice(3) as usize];
             match dice(8) {
                 0..=2 => {
-                    let _ = t.desk.try_post(
-                        &t.sender,
-                        &t.money.address,
-                        &t.item(name, 1 + dice(40) as i128),
-                    );
+                    let _ = t.desk.try_post(&t.sender, &t.money.address, &t.item(name, 1 + dice(40) as i128));
                 }
                 3 => {
                     let _ = t.desk.try_recall(&t.s(name), &(dice(12) as u32));
@@ -480,27 +392,14 @@ fn no_order_of_calls_creates_or_loses_money() {
                     let _ = t.desk.try_settle(&t.s(name));
                     let _ = t.desk.try_move_to(&t.s(name), who);
                 }
-                _ => t
-                    .env
-                    .ledger()
-                    .set_timestamp(t.env.ledger().timestamp() + dice(4) * 86_400),
+                _ => t.env.ledger().set_timestamp(t.env.ledger().timestamp() + dice(4) * 86_400),
             }
             let noted: i128 = sites
                 .iter()
-                .flat_map(|n| {
-                    t.desk
-                        .held(&t.s(n), &0, &200)
-                        .iter()
-                        .map(|(_, l)| l.amount)
-                        .collect::<Vec<_>>()
-                })
+                .flat_map(|n| t.desk.held(&t.s(n), &0, &200).iter().map(|(_, l)| l.amount).collect::<Vec<_>>())
                 .sum();
             assert_eq!(t.money.balance(&t.id), noted, "seed {seed}");
-            let all: i128 = people
-                .iter()
-                .chain([&t.sender, &t.id])
-                .map(|a| t.money.balance(a))
-                .sum();
+            let all: i128 = people.iter().chain([&t.sender, &t.id]).map(|a| t.money.balance(a)).sum();
             assert_eq!(all, 1_000, "seed {seed}");
         }
     }

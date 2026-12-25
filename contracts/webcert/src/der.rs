@@ -15,10 +15,7 @@ impl<'a> Der<'a> {
             0..=127 => (2, first),
             // DER wants the shortest form, so a long form that could be shorter is refused.
             0x81 => (3, Some(*b.get(2)? as usize).filter(|n| *n > 127)?),
-            0x82 => (
-                4,
-                Some((*b.get(2)? as usize) << 8 | *b.get(3)? as usize).filter(|n| *n > 255)?,
-            ),
+            0x82 => (4, Some((*b.get(2)? as usize) << 8 | *b.get(3)? as usize).filter(|n| *n > 255)?),
             _ => return None,
         };
         let all = b.get(..head + len)?;
@@ -34,9 +31,7 @@ impl<'a> Der<'a> {
 
     /// The next element with its header, if it has this tag. Otherwise nothing is read.
     pub fn maybe(&mut self, want: u8) -> Read<&'a [u8]> {
-        (self.0.first() == Some(&want))
-            .then(|| self.tag(want))
-            .flatten()
+        (self.0.first() == Some(&want)).then(|| self.tag(want)).flatten()
     }
 
     pub fn end(&self) -> bool {
@@ -74,28 +69,18 @@ pub fn time(tag: u8, b: &[u8]) -> Read<u64> {
     };
     let (m, d) = (num(&t[..2])?, num(&t[2..4])?);
     let (h, i, s) = (num(&t[4..6])?, num(&t[6..8])?, num(&t[8..10])?);
-    if t[10] != b'Z'
-        || !(1970..2200).contains(&year)
-        || !(1..=12).contains(&m)
-        || !(1..=31).contains(&d)
-    {
+    if t[10] != b'Z' || !(1970..2200).contains(&year) || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
         return None;
     }
     if h > 23 || i > 59 || s > 59 {
         return None;
     }
     // Days in the civil calendar, counting years from March.
-    let (y, m) = if m > 2 {
-        (year, m - 3)
-    } else {
-        (year - 1, m + 9)
-    };
+    let (y, m) = if m > 2 { (year, m - 3) } else { (year - 1, m + 9) };
     let days = 365 * y + y / 4 - y / 100 + y / 400 + (153 * m + 2) / 5 + d - 1 - 719_468;
     Some(days * 86_400 + h * 3600 + i * 60 + s)
 }
 
 fn num(b: &[u8]) -> Read<u64> {
-    b.iter().try_fold(0u64, |n, c| {
-        c.is_ascii_digit().then(|| n * 10 + (c - b'0') as u64)
-    })
+    b.iter().try_fold(0u64, |n, c| c.is_ascii_digit().then(|| n * 10 + (c - b'0') as u64))
 }
