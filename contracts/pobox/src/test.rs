@@ -189,9 +189,9 @@ fn the_last_keeper_can_take_out_what_is_theirs_after_the_proof_has_run_out() {
     let send = |n: i128| pobox.try_send(&w.money.address, &w.shop, &n).map(|_| ()).map_err(|e| e.unwrap());
     assert_eq!(send(61), Err(Error::Held));
     assert_eq!(send(i128::MAX), Err(Error::Held));
-    assert_eq!(send(60), Ok(()));
-    assert_eq!(send(1), Err(Error::Held));
     pobox.recall(&a);
+    assert_eq!(send(61), Err(Error::Held));
+    assert_eq!(send(60), Ok(()));
     assert_eq!(send(1), Err(Error::Held));
     pobox.recall(&b);
     assert_eq!((w.money.balance(&from), w.money.balance(&w.pobox)), (40, 0));

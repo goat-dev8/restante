@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 import type { Papers } from '../lib/papers';
-import { seeContract, world } from '../lib/world';
+import happened from '../happened.json';
+import { seeContract, seeTx, world } from '../lib/world';
 import './letter.css';
 import { PapersCard } from './Papers';
 
@@ -58,6 +59,34 @@ export function Letter() {
       <Fold id="cheat">
         <Cheat />
       </Fold>
+      {happened.steps.length > 0 && (
+        <Fold id="happened">
+          <h2>It has happened</h2>
+          <div className="letter__two happened">
+            <div className="letter__text">
+              <p>
+                <a href={`https://${happened.site}`} target="_blank" rel="noreferrer">
+                  {happened.site}
+                </a>{' '}
+                is a real website. Its certificate came from Let&rsquo;s Encrypt, and the contract read it on the Stellar test network. Every line here is a transaction that you can open.
+              </p>
+              <Link className="label" to={`/?to=${happened.site}`}>
+                Send it a letter
+              </Link>
+            </div>
+            <ol className="track">
+              {happened.steps.map((s) => (
+                <li key={s.tx}>
+                  <time dateTime={s.at}>{new Date(s.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })} UTC</time>
+                  <a href={seeTx(s.tx)} target="_blank" rel="noreferrer">
+                    {s.what}
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </Fold>
+      )}
       <Fold id="enclosed">
         <h2>Enclosed</h2>
         <ul className="enclosed">

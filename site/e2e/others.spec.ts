@@ -32,6 +32,6 @@ test('many websites with one signature', async ({ page }) => {
 test('a page that cannot load says so', async ({ page }) => {
   await page.goto('/');
   await page.route('**/assets/CardPage*', (r) => r.abort());
-  await page.getByRole('link', { name: 'Card' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Card' }).click();
   await expect(page.getByRole('heading', { name: 'This page did not arrive.' })).toBeVisible();
 });
