@@ -2,7 +2,9 @@ import { Address, authorizeEntry, hash, Keypair, Operation, rpc, type Transactio
 
 import { fromUnits, toUnits } from './purse';
 import type { Signer } from './signer';
-import { act, ask, boxOf, inTurn, No, prepare, rehearse, refusalOf, server, submit, val } from './stellar';
+import { act, ask, at, boxOf, contractAt, inTurn, mustBe, prepare, refusalOf, rehearse, server, submit } from './stellar';
+import { val } from './values';
+import { No, Unsure } from './words';
 import { shelf, world } from './world';
 
 /** `every` in seconds. `proved`: pay only while it is certain who runs the website. */
@@ -19,6 +21,10 @@ export const cards = (): Card[] => {
     return [];
   }
 };
+const write = (l: Card[]) => localStorage.setItem(SHELF, JSON.stringify(l));
+const keepCard = (c: Card) => write([c, ...cards()]);
+/** Forgets a card that was never made, or one that is empty. */
+export const dropCard = (c: Card) => write(cards().filter((x) => x.id !== c.id));
 const rule = (r: Rule) => val.form({ site: val.text(r.site), limit: val.amount(toUnits(r.limit)), every: val.time(r.every * 1000), proved: xdr.ScVal.scvBool(r.proved) });
 
 const REFUSALS: Record<number, string> = {
@@ -35,15 +41,24 @@ export const makeCard = (owner: Signer, rules: Rule[]): Promise<Card> => inTurn(
 
 async function make(owner: Signer, rules: Rule[]): Promise<Card> {
   const holder = Keypair.random();
+  const salt = crypto.getRandomValues(new Uint8Array(32));
+  // Where the card will be is worked out here and not believed from the network, because money goes there next. And the
+  // card is kept before it is made, so that no lost answer loses its key.
+  const card = { id: contractAt(owner.id, salt), key: holder.secret(), at: Date.now() };
+  keepCard(card);
   const op = Operation.createCustomContract({
     address: new Address(owner.id),
+    salt: salt as never,
     wasmHash: Uint8Array.from(world.card.match(/../g)!, (h) => parseInt(h, 16)) as never,
     constructorArgs: [val.who(world.counter), val.who(owner.id), val.who(world.dollar), val.bytes(holder.rawPublicKey()), val.list(rules.map(rule))],
   });
-  const t = new TransactionBuilder(await server.getAccount(owner.id), { fee: '2000000', networkPassphrase: world.network }).addOperation(op).setTimeout(90).build();
-  const { value } = await submit<string>(owner, await prepare(t));
-  const card = { id: value, key: holder.secret(), at: Date.now() };
-  localStorage.setItem(SHELF, JSON.stringify([card, ...cards()].slice(0, 20)));
+  const t = new TransactionBuilder(await at(owner.id), { fee: '2000000', networkPassphrase: world.network }).addOperation(op).setTimeout(90).build();
+  try {
+    await submit(owner, await prepare(t));
+  } catch (e) {
+    if (!(e instanceof Unsure)) dropCard(card);
+    throw e;
+  }
   return card;
 }
 
@@ -67,11 +82,14 @@ async function use(payer: Signer, card: Card, site: string, amount: number): Pro
   const holder = Keypair.fromSecret(card.key);
   const args = [val.who(card.id), val.who(boxOf(site)), val.amount(toUnits(amount))];
   const build = async (auth?: xdr.SorobanAuthorizationEntry[]) =>
-    new TransactionBuilder(await server.getAccount(payer.id), { fee: '2000000', networkPassphrase: world.network })
+    new TransactionBuilder(await at(payer.id), { fee: '2000000', networkPassphrase: world.network })
       .addOperation(Operation.invokeContractFunction({ contract: world.dollar, function: 'transfer', args, auth }))
       .setTimeout(90)
       .build();
-  const first = await rehearse(await build());
+  const plain = await build();
+  const first = await rehearse(plain);
+  // The holder signs for this payment and for nothing that a server puts in its place.
+  for (const entry of first.result!.auth) mustBe(entry, (plain.operations[0] as Operation.InvokeHostFunction).func);
   const until = first.latestLedger + 60;
   const auth = await Promise.all(first.result!.auth.map((entry) => authorizeEntry(entry, async (p) => ({ signatureScVal: val.bytes(holder.sign(hash(p.toXDR()))) }) as never, until, world.network)));
   const signed = await build(auth);

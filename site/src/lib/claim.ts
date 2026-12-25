@@ -4,7 +4,9 @@ import { authority, fromPem, hint, readPapers, type Papers } from './papers';
 import { pocket, type Claiming } from './pocket';
 import { claim, inBox, lookAt, type Record } from './post';
 import type { Signer } from './signer';
-import { act, ask, claimText, No, val } from './stellar';
+import { act, ask, claimText } from './stellar';
+import { val } from './values';
+import { No } from './words';
 import { world } from './world';
 
 export type Stage = 'look' | 'paper' | 'clerk';

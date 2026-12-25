@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { forget, keep, posted, type Posted } from '../lib/drawer';
-import { clock, seeTx } from '../lib/world';
+import { clock, cut, seeTx } from '../lib/world';
+import { inWords } from '../lib/words';
 import { Small } from '../paper/Small';
 import { usePurse } from '../purse';
 import './sent.css';
@@ -44,10 +45,24 @@ export default function Sent() {
   useEffect(() => {
     document.title = 'Sent | Restante';
     let wait: ReturnType<typeof setTimeout>;
-    // While something is on its way, this asks again until the network has said what became of it.
-    const watch = (): Promise<void> => look().then((open) => void (open && (wait = setTimeout(() => void watch().catch(() => {}), 4000))));
-    watch().catch(async (e: unknown) => setWhy((await import('../lib/stellar')).inWords(e)));
-    return () => clearTimeout(wait);
+    let left = false;
+    // While something is on its way, this asks again until the network has said what became of it. A silent network is no
+    // reason to stop.
+    const watch = async () => {
+      let more = true;
+      try {
+        more = await look();
+        if (!left) setWhy('');
+      } catch (e) {
+        if (!left) setWhy(inWords(e));
+      }
+      if (more && !left) wait = setTimeout(() => void watch(), 4000);
+    };
+    void watch();
+    return () => {
+      left = true;
+      clearTimeout(wait);
+    };
   }, [look]);
   const back = async (p: Posted) => {
     setBusy(key(p));
@@ -57,7 +72,7 @@ export default function Sent() {
       keep({ ...p, back: (await recall(await purse.open(), p.name, p.number!)).tx, returned: Date.now() });
       purse.look();
     } catch (e) {
-      setWhy((await import('../lib/stellar')).inWords(e, 'box'));
+      setWhy(inWords(e, 'box'));
     }
     await look().catch(() => {});
     setBusy('');
@@ -96,7 +111,8 @@ export default function Sent() {
                   </span>
                   <span className="cell__do">
                     {held && <Tell p={p} small />}
-                    {held && !(p.firm! > Date.now()) ? (
+                    {held && p.from && p.from !== id && <span>from {cut(p.from)}</span>}
+                    {held && !(p.firm! > Date.now()) && (!p.from || p.from === id) ? (
                       <button type="button" onClick={() => void back(p)} disabled={!!busy}>
                         {busy === key(p) ? 'One moment' : 'Take back'}
                       </button>

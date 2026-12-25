@@ -1,6 +1,6 @@
 import { hash, type Keypair, type Transaction, TransactionBuilder, type xdr } from '@stellar/stellar-sdk';
 
-import { No } from './stellar';
+import { No } from './words';
 import { live, world } from './world';
 
 export type Kind = 'test' | 'freighter' | 'albedo';

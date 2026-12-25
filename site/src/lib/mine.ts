@@ -3,7 +3,8 @@ import { rpc, scValToNative, xdr } from '@stellar/stellar-sdk';
 import { keep, posted, type Posted } from './drawer';
 import { letterTo } from './post';
 import { fromUnits } from './purse';
-import { server, val, whatBecameOf } from './stellar';
+import { server, whatBecameOf } from './stellar';
+import { val } from './values';
 import { world } from './world';
 
 const HOUR = 3_600_000;
@@ -34,25 +35,34 @@ type Said = { name: string; number: bigint | null; token: string; amount: bigint
 /** The network keeps what contracts say for about a week. */
 const WEEK = 120_000;
 
+/** The ledger in which a cursor stands. It is the upper half of the number in front. */
+const ledgerOf = (cursor: string) => Number(BigInt(cursor.split('-')[0]!) >> 32n);
+
 /** Letters that this account has posted lately, from any device. */
 export async function fromNetwork(id: string): Promise<Posted[]> {
   const { sequence } = await server.getLatestLedger();
   const topics = [[xdr.ScVal.scvSymbol('posted').toXDR('base64'), '*', val.who(id).toXDR('base64')]];
-  const ask = (startLedger: number) => server.getEvents({ startLedger, filters: [{ type: 'contract', contractIds: [world.counter], topics }], limit: 1000 });
-  const r: rpc.Api.GetEventsResponse = await ask(Math.max(2, sequence - WEEK)).catch((e: Error) => {
+  const filters: rpc.Api.EventFilter[] = [{ type: 'contract', contractIds: [world.counter], topics }];
+  let page: rpc.Api.GetEventsResponse = await server.getEvents({ startLedger: Math.max(2, sequence - WEEK), filters, limit: 1000 }).catch((e: Error) => {
     // It says how far back it remembers when it is asked for more than that.
     const from = Number(/range: (\d+)/.exec(e.message)?.[1]);
     if (!from) throw e;
-    return ask(from + 20);
+    return server.getEvents({ startLedger: from + 20, filters, limit: 1000 });
   });
+  const events = [...page.events];
+  // One answer covers only a part of the week, so it goes on from there until there is nothing more.
+  for (let i = 0; i < 40 && page.cursor && ledgerOf(page.cursor) < sequence; i++) {
+    page = await server.getEvents({ cursor: page.cursor, filters, limit: 1000 });
+    events.push(...page.events);
+  }
   const seen = new Map<string, number>();
-  return r.events
+  return events
     .map((e): Posted | null => {
       const s = scValToNative(e.value) as Said;
       const index = seen.get(e.txHash) ?? 0;
       seen.set(e.txHash, index + 1);
       if (s.token !== world.dollar) return null;
-      return { name: s.name, amount: fromUnits(s.amount), note: s.note, at: Date.parse(e.ledgerClosedAt), tx: e.txHash, number: s.number?.toString() ?? null, firm: Number(s.firm) * 1000, ...(index ? { index } : {}) };
+      return { name: s.name, from: id, amount: fromUnits(s.amount), note: s.note, at: Date.parse(e.ledgerClosedAt), tx: e.txHash, number: s.number?.toString() ?? null, firm: Number(s.firm) * 1000, ...(index ? { index } : {}) };
     })
     .filter((p) => p !== null)
     .reverse();

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { forget, keep, posted, type Posted } from '../src/lib/drawer';
 import { notice } from '../src/lib/notice';
-import { readTable, share } from '../src/lib/round';
+import { readAmount, readTable, share } from '../src/lib/round';
 
 const shelf = new Map<string, string>();
 vi.stubGlobal('localStorage', { getItem: (k: string) => shelf.get(k) ?? null, setItem: (k: string, v: string) => shelf.set(k, v) });
@@ -18,11 +18,27 @@ describe('a table of websites', () => {
       { name: 'example.org', amount: 5, note: '' },
     ]);
   });
-  it('reads other separators', () => expect(readTable('example.com;5;a\nexample.org\t6\tb').rows.map((r) => r.amount)).toEqual([5, 6]));
+  it('reads other separators', () => {
+    for (const s of [',', ';', '\t']) expect(readTable(`example.com${s}5${s}a\nexample.org${s}6${s}b`).rows.map((r) => r.amount)).toEqual([5, 6]);
+  });
   it('says what it has left out, and why', () => {
     const r = readTable('example.com,5\nanna@gmail.com,7\nexample.org,-3\nexample.net,many');
     expect(r.rows).toHaveLength(1);
-    expect(r.left.map((l) => l.what)).toEqual(['anna@gmail.com,7', 'example.org', 'example.net']);
+    expect(r.left.map((l) => l.what)).toEqual(['anna@gmail.com,7', 'example.org -3', 'example.net many']);
+  });
+  it('finds the mark between the columns once for the whole file', () => {
+    // A semicolon in a note is only a semicolon.
+    const r = readTable('example.com,1200,Rent; December\nexample.org,5,Hosting');
+    expect(r).toEqual({ rows: [{ name: 'example.com', amount: 1200, note: 'Rent; December' }, { name: 'example.org', amount: 5, note: 'Hosting' }], left: [] });
+    expect(readTable('example.com,5,one line; and a half').rows[0]!.note).toBe('one line; and a half');
+  });
+  it('never drops a line without a word', () => {
+    const r = readTable('example.com,twelve hundred,Rent\nexample.org,5');
+    expect([r.rows.length, r.left.length]).toEqual([1, 1]);
+  });
+  it('reads a sum in one way or not at all', () => {
+    for (const [s, n] of [['5', 5], ['$1,250.50', 1250.5], ['1.250,50', 1250.5], ['0,5', 0.5], ['12 USDC', 12], ['5.5', 5.5]] as const) expect(readAmount(s), s).toBe(n);
+    for (const s of ['1.500', '0x10', '1e3', '-3', '', '1,2,3', '5.555']) expect(readAmount(s), s).toBe(null);
   });
   it('shares a sum to the cent', () => {
     const rows = share(10, new Map([['a.example', ['x']], ['b.example', ['y', 'z']], ['c.example', ['1', '2', '3', '4']]]));
@@ -32,11 +48,11 @@ describe('a table of websites', () => {
 });
 
 describe('what this browser has posted', () => {
-  const one: Posted = { name: 'a.example', amount: 5, note: '', at: 1, tx: 'aa', number: null, open: true };
+  const one: Posted = { name: 'a.example', amount: 5, note: '', at: 1, tx: 'aa', number: null, open: '3' };
   it('keeps a letter once, with the latest that is known of it', () => {
     keep(one);
-    keep({ ...one, number: 3, open: undefined });
-    expect(posted()).toEqual([{ ...one, number: 3, open: undefined }].map((p) => JSON.parse(JSON.stringify(p))));
+    keep({ ...one, number: '3', open: undefined });
+    expect(posted()).toEqual([{ ...one, number: '3', open: undefined }].map((p) => JSON.parse(JSON.stringify(p))));
   });
   it('tells apart the letters of one transaction', () => {
     keep(one);
@@ -52,7 +68,7 @@ describe('what this browser has posted', () => {
 });
 
 describe('what the owner is told', () => {
-  const l = { name: 'a.example', amount: 1250.5, note: 'Invoice 7', number: 4 };
+  const l = { name: 'a.example', amount: 1250.5, note: 'Invoice 7', number: '4' };
   it('says how much, for what, and where', () => {
     const n = notice(l);
     expect(n.subject).toBe('$1,250.50 for a.example: Invoice 7');

@@ -2,10 +2,12 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
+import { look } from '../lib/check';
 import { ageOf, type Age } from '../lib/age';
 import type { Bill } from '../lib/bills';
 import { asAddress } from '../lib/names';
 import { cut, live, money, seeTx, practice } from '../lib/world';
+import { inWords } from '../lib/words';
 import { Typed } from '../paper/Typed';
 import { usePurse } from '../purse';
 import { Wallets } from './Wallets';
@@ -68,14 +70,18 @@ function Check() {
   const [file, setFile] = useState<File_ | null>(null);
   const [found, setFound] = useState<Bill[] | null>(null);
   const [why, setWhy] = useState('');
+  const latest = useRef(0);
   const ask = async (f: File_) => {
+    const turn = ++latest.current;
     setFile(f);
     setFound(null);
     setWhy('');
     try {
-      setFound(await (await import('../lib/bills')).whoSent(f.print));
+      const bills = await (await import('../lib/bills')).whoSent(f.print);
+      // An answer about another file, which came late, must not stand under this one.
+      if (turn === latest.current) setFound(bills);
     } catch (e) {
-      setWhy((await import('../lib/stellar')).inWords(e, 'invoice'));
+      if (turn === latest.current) setWhy(inWords(e, 'invoice'));
     }
   };
   const sample = async (n: string) => {
@@ -143,6 +149,10 @@ function Answer({ b, file, again }: { b: Bill; file: File_; again: () => void })
   const [why, setWhy] = useState('');
   const [wallets, setWallets] = useState(false);
   useEffect(() => void ageOf(b.site).then(setAge, () => {}), [b.site]);
+  // Only a person can say whether this name is the one they deal with. Until they have, nothing here says "real".
+  const [sure, setSure] = useState(false);
+  const seen = look(b.site);
+  const doubt = seen.no || seen.careful;
   const short = b.amount > (purse.dollars ?? (live ? Infinity : 115));
   const pay = async () => {
     if (live && !purse.id) return setWallets(true);
@@ -154,16 +164,16 @@ function Answer({ b, file, again }: { b: Bill; file: File_; again: () => void })
       purse.look();
       again();
     } catch (e) {
-      setWhy((await import('../lib/stellar')).inWords(e, 'invoice'));
+      setWhy(inWords(e, 'invoice'));
     }
     setBusy(false);
   };
   return (
-    <div className={`answer ${b.state === 'withdrawn' ? 'is-bad' : 'is-good'}`}>
-      <span className="rubber">{b.state === 'paid' ? 'Paid' : b.state === 'withdrawn' ? 'Withdrawn' : 'Real'}</span>
+    <div className={`answer ${b.state === 'withdrawn' || (doubt && !sure) ? 'is-bad' : b.state === 'open' && !sure ? '' : 'is-good'}`}>
+      <span className="rubber">{b.state === 'paid' ? 'Paid' : b.state === 'withdrawn' ? 'Withdrawn' : sure ? 'Real' : doubt ? 'Careful' : 'Registered'}</span>
       <div>
         <h2>
-          <b>{b.site}</b> sent this
+          <b>{seen.shown || b.site}</b> sent this
         </h2>
         <p className="answer__sum">
           {b.dollars ? money(b.amount) : `${b.amount} of another token`}
@@ -173,23 +183,30 @@ function Answer({ b, file, again }: { b: Bill; file: File_; again: () => void })
           Registered {day(b.at)}
           {b.due > 0 && `, due ${day(b.due)}`}.{age && ` ${age.name} has existed since ${age.since.getFullYear()}.`}
         </p>
-        {b.state === 'open' && (
-          <p>
-            <b>Is {b.site} the company you know?</b> Then pay it. The money goes to whoever runs that website, and to nobody else.
-          </p>
+        {doubt && <p className="no">{doubt}</p>}
+        {b.state === 'open' && !sure && (
+          <>
+            <p>
+              <b>Is {b.site} who you deal with?</b> Compare every letter with an address you already had, and not with one in the invoice.
+            </p>
+            <button type="button" className="label" onClick={() => setSure(true)}>
+              Yes, that is them
+            </button>
+          </>
         )}
+        {b.state === 'open' && sure && <p>The money goes to whoever runs {b.site}, and to nobody else.</p>}
         {b.state === 'paid' && (
           <p>
             Paid by {cut(b.by!, 5, 5)} on {day(b.when!)}. {tx && <a href={seeTx(tx)}>See it on Stellar</a>}
           </p>
         )}
         {b.state === 'withdrawn' && <p>The website took it back on {day(b.when!)}. Do not pay it.</p>}
-        {b.state === 'open' && b.dollars && (
+        {b.state === 'open' && sure && b.dollars && (
           <button type="button" className="label is-red" onClick={() => void pay()} disabled={busy || short}>
             {busy ? 'Paying' : `Pay ${b.site} ${money(b.amount)}`}
           </button>
         )}
-        {b.state === 'open' && short && (
+        {b.state === 'open' && sure && short && (
           <p>
             There {purse.kind === 'test' || !purse.id ? 'is about $115 in a test wallet' : `is ${money(purse.dollars ?? 0)} in this wallet`}, so this one cannot be paid from it.
           </p>
@@ -228,7 +245,7 @@ function Register() {
       const { issue } = await import('../lib/bills');
       setState({ tx: (await issue(await purse.open(), site, file.print, Number(amount), Date.parse(`${due}T23:59:59Z`), note.trim())).tx });
     } catch (err) {
-      setState({ why: (await import('../lib/stellar')).inWords(err, 'invoice') });
+      setState({ why: inWords(err, 'invoice') });
     }
   };
   if (state.tx)

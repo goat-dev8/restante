@@ -2,7 +2,8 @@ import { Account, Address, authorizeEntry, buildWithDelegatesEntry, MuxedAccount
 
 import { sendFrom } from './post';
 import type { Signer } from './signer';
-import { No, server } from './stellar';
+import { server } from './stellar';
+import { No } from './words';
 import { world } from './world';
 
 /**
@@ -64,7 +65,7 @@ export async function cashOut(a: Anchor, token: string, box: string, amount: num
 
 export async function cashState(a: Anchor, token: string, id: string): Promise<CashState> {
   const { transaction: t } = (await get(`${a.desk}/transaction?id=${id}`, { headers: { authorization: `Bearer ${token}` } })) as { transaction: Record<string, string> };
-  return { status: t.status ?? '', to: t.withdraw_anchor_account ?? '', memo: t.withdraw_memo ?? '', memoType: t.withdraw_memo_type ?? '', amount: Number(t.amount_in ?? 0), out: t.amount_out ?? '', fee: t.amount_fee ?? '', message: t.message ?? '', more: t.more_info_url ?? '' };
+  return { status: t.status ?? '', to: t.withdraw_anchor_account ?? '', memo: t.withdraw_memo ?? '', memoType: t.withdraw_memo_type ?? '', amount: Number(t.amount_in ?? 0), out: t.amount_out ?? '', fee: t.amount_fee ?? '', message: t.message ?? '', more: /^https:\/\//.test(t.more_info_url ?? '') ? t.more_info_url! : '' };
 }
 
 /** Pays the desk from the account of a website, marked the way the desk has asked for. */

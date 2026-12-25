@@ -5,6 +5,8 @@ import { Link } from 'react-router-dom';
 import type { Papers } from '../lib/papers';
 import happened from '../happened.json';
 import { live, seeContract, seeTx, source, world } from '../lib/world';
+import { codeOf } from '../lib/words';
+import { CopyButton } from '../paper/copy';
 import './letter.css';
 import { PapersCard } from './Papers';
 
@@ -205,7 +207,7 @@ function Cheat() {
       const [from, to] = ['eff.org', 'efg.org'].map((s) => new TextEncoder().encode(s)) as [Uint8Array, Uint8Array];
       for (let i = 0; i + 7 <= shown.length; i++) if (from.every((x, k) => shown[i + k] === x)) shown.set(to, i);
     }
-    const [m, p, s, sdk] = await Promise.all([import('../lib/papers'), import('../lib/post'), import('../lib/stellar'), import('@stellar/stellar-sdk')]);
+    const [m, p, sdk] = await Promise.all([import('../lib/papers'), import('../lib/post'), import('@stellar/stellar-sdk')]);
     setPapers(m.readPapers(shown));
     const thief = sdk.StrKey.encodeEd25519PublicKey(new Uint8Array(32) as never);
     const start = performance.now();
@@ -213,7 +215,7 @@ function Cheat() {
     try {
       await p.wouldClaim({ name: t.door, cert: shown, by: cert.by, hint: m.hint(shown), to: thief, signature: new Uint8Array(64) });
     } catch (e) {
-      code = s.codeOf(e);
+      code = codeOf(e);
       if (!code) {
         setBusy(null);
         return setSilent(true);
@@ -238,7 +240,7 @@ function Cheat() {
         </ul>
         <div className="cheat__said" role="status">
           {busy && <p>The clerk is reading.</p>}
-          {silent && <p>The test network did not answer. Try once more.</p>}
+          {silent && <p>The network did not answer. Try once more.</p>}
           {said && (
             <>
               <p>{said.code === said.t.code ? said.t.why : said.code ? 'The contract refused, for a reason we did not expect. This public certificate may have run out.' : 'The contract said yes. That should not happen.'}</p>
@@ -270,7 +272,6 @@ const keeper = (await counter.resolve({ name: 'your-supplier.com' })).result;`;
 
 /** For people who build wallets. Short, because every word costs. */
 function Telegram() {
-  const [said, setSaid] = useState(false);
   return (
     <section className="telegram" id="build" aria-labelledby="telegram">
       <div className="telegram__top">
@@ -279,18 +280,7 @@ function Telegram() {
       </div>
       <p className="telegram__strip">Your wallet can pay a website. Two questions to one contract. No key, no fee, no server of ours. Stop.</p>
       <div className="telegram__code">
-        <button
-          type="button"
-          className="label"
-          onClick={() =>
-            void navigator.clipboard.writeText(CODE).then(() => {
-              setSaid(true);
-              setTimeout(() => setSaid(false), 1500);
-            })
-          }
-        >
-          {said ? 'Copied' : 'Copy'}
-        </button>
+        <CopyButton text={CODE}>Copy</CopyButton>
         <pre tabIndex={0} aria-label="Code that finds where a website can be paid">
           {CODE}
         </pre>

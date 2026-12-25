@@ -25,7 +25,8 @@ const NETWORKS = {
   },
 };
 
-const env = import.meta.env;
+// Each one is named in full, so that nothing else of the build ends up in the page.
+const env = { VITE_NETWORK: import.meta.env.VITE_NETWORK, VITE_COUNTER: import.meta.env.VITE_COUNTER, VITE_CLERK: import.meta.env.VITE_CLERK, VITE_INVOICE: import.meta.env.VITE_INVOICE, VITE_CARD: import.meta.env.VITE_CARD, VITE_WAIT: import.meta.env.VITE_WAIT };
 export const live = env.VITE_NETWORK === 'mainnet';
 const name = live ? 'mainnet' : 'testnet';
 /**

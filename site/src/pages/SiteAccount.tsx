@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 
-import { asAddress } from '../lib/names';
 import type { Letter } from '../lib/post';
 import { base, clock, cut, money, seeContract, seeTx, world } from '../lib/world';
+import { No, inWords } from '../lib/words';
+import { CopyButton } from '../paper/copy';
 import { usePurse } from '../purse';
 import { Cash } from './Cash';
 
@@ -23,8 +24,9 @@ export function SiteAccount({ name, until, box, dollars, letters, onChange }: { 
   const [to, setTo] = useState('');
   const [amount, setAmount] = useState('');
   const [next, setNext] = useState('');
+  /** A name that looks like a well-known one, which the owner means all the same. */
+  const [sure, setSure] = useState('');
   const [say, setSay] = useState<Say>({});
-  const [copied, setCopied] = useState(false);
   const run = async (busy: string, done: string, work: () => Promise<string>) => {
     setSay({ busy });
     try {
@@ -34,18 +36,25 @@ export function SiteAccount({ name, until, box, dollars, letters, onChange }: { 
       onChange();
     } catch (e) {
       console.error(busy, e);
-      setSay({ why: (await import('../lib/stellar')).inWords(e, 'box') });
+      setSay({ why: inWords(e, 'box') });
     }
   };
   const pay = (e: FormEvent) => {
     e.preventDefault();
     void run('pay', `${name} paid ${to.trim()} ${money(Number(amount))}.`, async () => {
-      const [p, s, sdk] = await Promise.all([import('../lib/post'), import('../lib/stellar'), import('@stellar/stellar-sdk')]);
+      const [p, s, { check }, sdk] = await Promise.all([import('../lib/post'), import('../lib/stellar'), import('../lib/check'), import('@stellar/stellar-sdk')]);
       const text = to.trim();
-      const site = asAddress(text);
       const account = [sdk.StrKey.isValidEd25519PublicKey, sdk.StrKey.isValidContract, sdk.StrKey.isValidMed25519PublicKey].some((ok) => ok(text));
-      if (!account && !site) throw new s.No('Write a web address, or a Stellar account that starts with G, C or M.');
-      return (await p.sendFrom(await purse.open(), name, account ? text : s.boxOf(site), Number(amount))).tx;
+      if (account) return (await p.sendFrom(await purse.open(), name, text, Number(amount))).tx;
+      const site = await check(text);
+      if (site.no) throw new No(site.no);
+      if (site.careful && sure !== site.name) {
+        setSure(site.name);
+        throw new No(`${site.careful} Press Pay again if you mean it.`);
+      }
+      // This is a plain transfer, which cannot come back. So it goes only to a website that somebody runs here.
+      if (!(await p.lookAt(site.name)).keeper) throw new No(`Nobody has shown papers for ${site.shown} here, so this money could not come back. Write it a letter from your own wallet instead.`);
+      return (await p.sendFrom(await purse.open(), name, s.boxOf(site.name), Number(amount))).tx;
     });
   };
   const badge = `<a href="${location.origin}${base}/?to=${name}"><img src="${location.origin}/badge.svg" alt="Send money to ${name}" width="180" height="56"></a>`;
@@ -116,9 +125,7 @@ export function SiteAccount({ name, until, box, dollars, letters, onChange }: { 
         <summary>A button for your website</summary>
         <img src="/badge.svg" alt="" width="180" height="56" />
         <pre className="own__code">{badge}</pre>
-        <button type="button" className="label" onClick={() => void navigator.clipboard.writeText(badge).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))}>
-          {copied ? 'Copied' : 'Copy it'}
-        </button>
+        <CopyButton text={badge}>Copy it</CopyButton>
       </details>
       <details>
         <summary>Hand it on</summary>

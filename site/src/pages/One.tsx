@@ -5,6 +5,7 @@ import { ageOf, type Age } from '../lib/age';
 import { valid } from '../lib/names';
 import type { Letter, Site } from '../lib/post';
 import { clock, cut, money, seeAccount, seeContract, world } from '../lib/world';
+import { inWords } from '../lib/words';
 import { Small } from '../paper/Small';
 import './one.css';
 
@@ -24,7 +25,7 @@ export default function One() {
       const p = await import('../lib/post');
       const [letter, site] = await Promise.all([p.letterTo(name, number), p.lookAt(name)]);
       setSeen({ letter, site });
-    })().catch(async (e: unknown) => setWhy((await import('../lib/stellar')).inWords(e)));
+    })().catch(async (e: unknown) => setWhy(inWords(e)));
     void ageOf(name).then(setAge, () => {});
   }, [name, number, good]);
   if (!good)
@@ -39,7 +40,7 @@ export default function One() {
   return (
     <main className="one">
       <div className="one__letter">
-        <Small name={name} amount={l?.amount ?? 0} note={l?.note ?? ''} mark={seen && !l ? 'Not here' : l?.back ? 'Returned' : l?.theirs ? 'Collected' : ''} />
+        <Small name={name} amount={l?.dollars ? l.amount : 0} note={l?.note ?? ''} mark={seen && !l ? 'Not here' : l?.back ? 'Returned' : l?.theirs ? 'Collected' : ''} />
       </div>
       <div className="one__text">
         {!seen && !why && <h1>Looking for it</h1>}
@@ -53,8 +54,9 @@ export default function One() {
         {l && (
           <>
             <h1>
-              {l.back ? 'The sender has taken this back' : `${money(l.amount)} for whoever runs ${name}`}
+              {l.back ? 'The sender has taken this back' : l.dollars ? `${money(l.amount)} for whoever runs ${name}` : `A letter for whoever runs ${name}`}
             </h1>
+            {!l.dollars && <p className="no">There are no dollars in it, but some other token. Anybody can make one and give it any name, so it may be worth nothing.</p>}
             <dl className="facts">
               {l.note && (
                 <div>

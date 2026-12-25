@@ -36,7 +36,8 @@ export function PurseShelf({ children }: { children: ReactNode }) {
   const look = useCallback(() => {
     const me = read()?.id;
     if (!me) return setDollars(null);
-    void import('./lib/purse').then((p) => p.dollarsIn(me)).then(setDollars, () => {});
+    // Another wallet may have been chosen before the answer comes.
+    void import('./lib/purse').then((p) => p.dollarsIn(me)).then((n) => read()?.id === me && setDollars(n), () => {});
   }, []);
   useEffect(look, [look, id]);
 

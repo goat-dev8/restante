@@ -1,12 +1,16 @@
 import { fromUnits, toUnits } from './purse';
 import type { Signer } from './signer';
-import { act, actAndTell, ask, boxOf, exists, numberOf, val } from './stellar';
+import { act, actAndTell, ask, boxOf, exists, numberOf } from './stellar';
+import { val } from './values';
 import { world } from './world';
 
 /** What the counter knows about a website that was claimed at least once. */
 export type Record = { name: string; keeper: string; since: bigint; proved: bigint; paper: bigint; next: string | null; asked: bigint; at: bigint };
-/** `firm` is the day until which the sender promised to leave it, or 0. `theirs`: it belongs to the website. `back`: recalled. */
-export type Letter = { number: string; from: string; amount: number; at: number; note: string; firm: number; theirs: boolean; back: boolean };
+/**
+ * `firm` is the day until which the sender promised to leave it, or 0. `theirs`: it belongs to the website. `back`: recalled.
+ * Anybody can make a token and call it what they like, so the amount means dollars only where `dollars` says so.
+ */
+export type Letter = { number: string; from: string; amount: number; at: number; note: string; firm: number; theirs: boolean; back: boolean; dollars: boolean };
 export type Site = { name: string; box: string; record: Record | null; keeper: string | null };
 
 /** Who runs a website, if that is certain today, and where its account is. */
@@ -33,6 +37,7 @@ const open = (number: bigint, l: Raw, round: number): Letter => ({
   firm: Number(l.firm) * 1000,
   theirs: l.round < round,
   back: l.back,
+  dollars: l.token === world.dollar,
 });
 
 /** Every letter in dollars that was not recalled, newest first. An account that nobody has built yet has none. */

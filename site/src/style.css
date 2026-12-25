@@ -389,3 +389,30 @@ p .quiet {
   display: inline;
   text-align: inherit;
 }
+
+/* A telegram slip in the corner, for as long as something is on its way */
+.waiting {
+  position: fixed;
+  z-index: 41;
+  right: calc(var(--edge) + 10px);
+  bottom: calc(var(--edge) + 10px);
+  width: min(400px, calc(100% - 2 * var(--edge) - 20px));
+  padding: 16px 20px 18px;
+  border-left: 6px solid var(--red);
+  background: var(--sheet);
+  box-shadow: 0 18px 34px -14px rgb(36 16 38 / 0.6);
+}
+.waiting p + p {
+  margin-top: 10px;
+}
+.waiting i {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  border: 2px solid var(--red);
+  border-top-color: transparent;
+  border-radius: 50%;
+  vertical-align: -1px;
+  animation: turn 0.9s linear infinite;
+}

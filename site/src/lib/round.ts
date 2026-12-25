@@ -1,12 +1,11 @@
-import { asAddress, valid } from './names';
+import { asAddress } from './names';
 
 export type Row = { name: string; amount: number; note: string };
 /** `left` says why something in the file is not in the list. */
 export type Round = { rows: Row[]; left: { what: string; why: string }[] };
 
-/** Cuts one line of a table, with commas, semicolons or tabs, and with quotes around what holds one of them. */
-function cells(line: string): string[] {
-  const mark = ['\t', ';', ','].find((m) => line.includes(m)) ?? ',';
+/** Cuts one line of a table at `mark`, with quotes around what holds one of them. */
+function cells(line: string, mark: string): string[] {
   const out: string[] = [];
   let [cell, quoted] = ['', false];
   for (let i = 0; i < line.length; i++) {
@@ -19,19 +18,31 @@ function cells(line: string): string[] {
   return [...out, cell.trim()];
 }
 
+/** Reads a sum the way it is written in English or on the continent. Null when it could mean two things. */
+export function readAmount(text: string): number | null {
+  const s = text.replace(/[$\s]|USDC?/gi, '');
+  if (/^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(s)) return Number(s.replaceAll(',', ''));
+  if (/^(\d+|\d{1,3}(\.\d{3})+),\d{1,2}$/.test(s)) return Number(s.replaceAll('.', '').replace(',', '.'));
+  return null;
+}
+
 /** Reads `website, amount, note` line by line, the way a spreadsheet saves it. */
 export function readTable(text: string): Round {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim());
+  // One file has one mark between its columns. It is the one that makes sense of the most lines.
+  const sense = (mark: string) => lines.filter((l) => asAddress(cells(l, mark)[0]!) && readAmount(cells(l, mark)[1] ?? '') !== null).length;
+  const mark = [',', ';', '\t'].reduce((best, m) => (sense(m) > sense(best) ? m : best));
   const r: Round = { rows: [], left: [] };
-  for (const [i, line] of text.split(/\r?\n/).entries()) {
-    if (!line.trim()) continue;
-    const [site = '', much = '', ...rest] = cells(line);
+  for (const [i, line] of lines.entries()) {
+    const [site = '', much = '', ...rest] = cells(line, mark);
     const name = asAddress(site);
-    const amount = Number(much.replace(/[$\s]/g, '').replace(/,(?=\d{3}\b)/g, ''));
-    if (!name || !valid(name)) {
-      // The first line of a table is often its headings.
-      if (i > 0 || /\d/.test(much)) r.left.push({ what: line.trim().slice(0, 60), why: 'no web address in it' });
-    } else if (!(amount > 0) || amount > 99_999.99) r.left.push({ what: name, why: 'the amount cannot be read' });
-    else r.rows.push({ name, amount: Math.round(amount * 100) / 100, note: rest.join(', ').slice(0, 80) });
+    const amount = readAmount(much);
+    // The first line of a table is often its headings.
+    if (!name && i === 0 && !/\d/.test(much) && lines.length > 1 && !site.includes('.')) continue;
+    if (!name) r.left.push({ what: line.trim().slice(0, 60), why: 'no web address in it' });
+    else if (amount === null) r.left.push({ what: `${name} ${much}`.trim(), why: 'the amount can be read in two ways, or not at all' });
+    else if (!(amount > 0) || amount > 99_999.99) r.left.push({ what: `${name} ${much}`, why: 'the amount has to be between $0.01 and $99,999.99' });
+    else r.rows.push({ name, amount, note: rest.join(', ').slice(0, 80) });
   }
   return r;
 }

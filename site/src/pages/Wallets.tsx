@@ -2,9 +2,10 @@ import { useState } from 'react';
 
 import type { Kind } from '../lib/signer';
 import { cut, live, money, seeAccount } from '../lib/world';
+import { inWords } from '../lib/words';
 import { Slip } from '../paper/Slip';
 import { usePurse } from '../purse';
-import { Copy } from './Collect';
+import { Copy } from '../paper/copy';
 import './wallets.css';
 
 const NAMES: Record<Kind, [string, string]> = {
@@ -26,7 +27,7 @@ export function Wallets({ onClose }: { onClose: () => void }) {
       await purse.use(k);
       onClose();
     } catch (e) {
-      setWhy((await import('../lib/stellar')).inWords(e));
+      setWhy(inWords(e));
       setBusy(null);
     }
   };
@@ -37,7 +38,7 @@ export function Wallets({ onClose }: { onClose: () => void }) {
       await (await import('../lib/purse')).trust(await purse.open());
       purse.look();
     } catch (e) {
-      setWhy((await import('../lib/stellar')).inWords(e));
+      setWhy(inWords(e));
     }
     setBusy(null);
   };

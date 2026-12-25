@@ -1,6 +1,7 @@
 import { fromUnits, toUnits } from './purse';
 import type { Signer } from './signer';
-import { act, ask, val } from './stellar';
+import { act, ask } from './stellar';
+import { val } from './values';
 import { world } from './world';
 
 export type Bill = { site: string; amount: number; due: number; note: string; at: number; state: 'open' | 'paid' | 'withdrawn'; by?: string; when?: number; dollars: boolean };

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
 import type { Card, Line, Rule } from '../lib/card';
-import { readAddress } from '../lib/names';
-import { cut, live, money, seeContract, seeTx } from '../lib/world';
+import { look } from '../lib/check';
+import { clock, cut, live, money, seeContract, seeTx } from '../lib/world';
+import { inWords } from '../lib/words';
 import { usePurse } from '../purse';
 import './card.css';
-import { Copy } from './Collect';
+import { Copy } from '../paper/copy';
 import './invoice.css';
 import { Wallets } from './Wallets';
 
@@ -17,26 +18,26 @@ const START: Row[] = live
       { site: 'goat-dev8.github.io', limit: '5', proved: true },
       { site: 'example.org', limit: '3', proved: true },
     ];
-const wordsOf = async (e: unknown) => (await import('../lib/stellar')).inWords(e);
 
 /** A wallet for somebody you trust a little. The rule is a website that a person can read. */
 export default function CardPage() {
   const purse = usePurse();
+  const [cards, setCards] = useState<Card[]>([]);
   const [card, setCard] = useState<Card | null | undefined>(undefined);
   const [state, setState] = useState<{ lines: Line[]; dollars: number } | null>(null);
   const [why, setWhy] = useState('');
-  const look = useCallback(async (id: string) => {
+  const read = useCallback(async (id: string) => {
     const k = await import('../lib/card');
     const [lines, dollars] = await Promise.all([k.linesOf(id), k.inCard(id)]);
     setState({ lines, dollars });
   }, []);
   useEffect(() => {
     document.title = 'Card | Restante';
-    void import('../lib/card').then((k) => setCard(k.cards()[0] ?? null));
+    void import('../lib/card').then((k) => (setCards(k.cards()), setCard(k.cards()[0] ?? null)));
   }, []);
   useEffect(() => {
-    if (card) look(card.id).catch(async (e: unknown) => setWhy(await wordsOf(e)));
-  }, [card, look]);
+    if (card) read(card.id).catch(async (e: unknown) => setWhy(inWords(e)));
+  }, [card, read]);
   return (
     <main className="desk">
       <h1>A card that works only where you say</h1>
@@ -48,13 +49,33 @@ export default function CardPage() {
           {why}
         </p>
       )}
-      {card === null && <Make onMade={(c) => (setCard(c), purse.look())} />}
-      {card && <Mine card={card} state={state} look={() => look(card.id).catch(() => {})} onNew={() => (setCard(null), setState(null))} />}
+      {cards.length > 0 && (cards.length > 1 || !card) && (
+        <nav className="cards" aria-label="Your cards">
+          {cards.map((c) => (
+            <button key={c.id} type="button" aria-current={c.id === card?.id || undefined} onClick={() => (setState(null), setWhy(''), setCard(c))}>
+              {cut(c.id, 5, 5)}
+              <small>{clock(c.at)}</small>
+            </button>
+          ))}
+        </nav>
+      )}
+      {card === null && (
+        <Make
+          onMade={(c, trouble) => {
+            void import('../lib/card').then((k) => setCards(k.cards()));
+            setState(null);
+            setCard(c);
+            setWhy(trouble);
+            purse.look();
+          }}
+        />
+      )}
+      {card && <Mine key={card.id} card={card} state={state} refresh={() => read(card.id).catch(() => {})} onNew={() => (setCard(null), setState(null), setWhy(''))} />}
     </main>
   );
 }
 
-function Make({ onMade }: { onMade: (c: Card) => void }) {
+function Make({ onMade }: { onMade: (c: Card, trouble: string) => void }) {
   const purse = usePurse();
   const [rows, setRows] = useState(START);
   const [load, setLoad] = useState('20');
@@ -62,7 +83,7 @@ function Make({ onMade }: { onMade: (c: Card) => void }) {
   const [why, setWhy] = useState('');
   const [wallets, setWallets] = useState(false);
   const put = (i: number, more: Partial<Row>) => setRows(rows.map((r, k) => (k === i ? { ...r, ...more } : r)));
-  const rules: Rule[] = rows.map((r) => ({ site: readAddress(r.site).name, limit: Number(r.limit), every: DAY, proved: r.proved }));
+  const rules: Rule[] = rows.map((r) => ({ site: look(r.site).name, limit: Number(r.limit), every: DAY, proved: r.proved }));
   const good = rules.length > 0 && rules.every((r) => r.site && r.limit > 0) && new Set(rules.map((r) => r.site)).size === rules.length;
   const go = async (e: FormEvent) => {
     e.preventDefault();
@@ -73,14 +94,16 @@ function Make({ onMade }: { onMade: (c: Card) => void }) {
       const who = await purse.open(Number(load));
       const k = await import('../lib/card');
       const card = await k.makeCard(who, rules);
+      let trouble = '';
       if (Number(load) > 0) {
         setBusy('Putting money on it');
-        await k.load(who, card.id, Number(load)).catch(async (err: unknown) => setWhy(await wordsOf(err)));
+        // The card is there now, whatever happens to the money. So the reason goes with it to the next screen.
+        await k.load(who, card.id, Number(load)).catch((err: unknown) => (trouble = `The card is made, but there is no money on it. ${inWords(err)}`));
       }
-      onMade(card);
+      onMade(card, trouble);
     } catch (err) {
       console.error('card', err);
-      setWhy(await wordsOf(err));
+      setWhy(inWords(err));
     }
     setBusy('');
   };
@@ -104,7 +127,7 @@ function Make({ onMade }: { onMade: (c: Card) => void }) {
           <button type="button" className="quiet" onClick={() => setRows(rows.filter((_, k) => k !== i))}>
             Remove
           </button>
-          {r.site.trim() && !readAddress(r.site).name && <p className="no">{readAddress(r.site).why}</p>}
+          {r.site.trim() && (look(r.site).no || look(r.site).careful) && <p className="no">{look(r.site).no || look(r.site).careful}</p>}
         </fieldset>
       ))}
       <div className="row">
@@ -131,23 +154,23 @@ function Make({ onMade }: { onMade: (c: Card) => void }) {
 
 type Said = { mark: 'Paid' | 'Refused'; text: string; tx?: string };
 
-function Mine({ card, state, look, onNew }: { card: Card; state: { lines: Line[]; dollars: number } | null; look: () => Promise<void>; onNew: () => void }) {
+function Mine({ card, state, refresh, onNew }: { card: Card; state: { lines: Line[]; dollars: number } | null; refresh: () => Promise<void>; onNew: () => void }) {
   const purse = usePurse();
   const [to, setTo] = useState('goat-dev8.github.io');
   const [amount, setAmount] = useState('2');
   const [busy, setBusy] = useState('');
   const [said, setSaid] = useState<Said | null>(null);
   const [why, setWhy] = useState('');
-  const site = readAddress(to).name;
+  const site = look(to).name;
   const run = async (what: string, work: () => Promise<unknown>) => {
     setBusy(what);
     setWhy('');
     try {
       await work();
-      await look();
+      await refresh();
       purse.look();
     } catch (e) {
-      setWhy(await wordsOf(e));
+      setWhy(inWords(e));
     }
     setBusy('');
   };
@@ -159,9 +182,9 @@ function Mine({ card, state, look, onNew }: { card: Card; state: { lines: Line[]
       const k = await import('../lib/card');
       const tx = await k.useCard(await purse.open(), card, site, Number(amount));
       setSaid({ mark: 'Paid', text: `${money(Number(amount))} is in the account of ${site}.`, tx });
-      await look();
+      await refresh();
     } catch (err) {
-      setSaid({ mark: 'Refused', text: await wordsOf(err) });
+      setSaid({ mark: 'Refused', text: inWords(err) });
     }
     setBusy('');
   };

@@ -3,6 +3,8 @@ import { shelf } from './world';
 /** What this browser has posted. The money itself is on the network. This is only the list of where to look. */
 export type Posted = {
   name: string;
+  /** The account that sent it. Only that one can take it back. */
+  from?: string;
   amount: number;
   note: string;
   at: number;

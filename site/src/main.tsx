@@ -13,6 +13,7 @@ import { Write } from './pages/Write';
 import { Ink } from './paper/Ink';
 import { base, practice } from './lib/world';
 import { PurseShelf } from './purse';
+import { Waiting } from './Waiting';
 
 const Collect = lazy(() => import('./pages/Collect'));
 const Sent = lazy(() => import('./pages/Sent'));
@@ -99,6 +100,7 @@ createRoot(document.getElementById('root')!).render(
           <div className="edge" aria-hidden />
           <Head />
           {practice && <Practice />}
+          <Waiting />
           <Net>
           <Suspense fallback={<main className="lost" />}>
             <Routes>

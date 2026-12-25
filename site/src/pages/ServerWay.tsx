@@ -1,8 +1,9 @@
 import { useState } from 'react';
 
 import type { Outcome } from '../lib/claim';
+import { No, inWords } from '../lib/words';
 import { usePurse } from '../purse';
-import { Copy } from './Collect';
+import { Copy } from '../paper/copy';
 
 /** For people whose website runs on a machine of their own. The key of the certificate never leaves it. */
 export function ServerWay({ name, keeper, onDone }: { name: string; keeper: () => Promise<string>; onDone: (o: Outcome) => void }) {
@@ -12,13 +13,13 @@ export function ServerWay({ name, keeper, onDone }: { name: string; keeper: () =
   const [signed, setSigned] = useState('');
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState('');
-  const fail = async (e: unknown) => (console.error('server way', e), setWhy((await import('../lib/stellar')).inWords(e)), setBusy(false));
+  const fail = async (e: unknown) => (console.error('server way', e), setWhy(inWords(e)), setBusy(false));
 
   const read = async () => {
     setWhy('');
     setBusy(true);
     try {
-      const [{ atHome, stillFresh }, { fromPem, readPapers }, { No }] = await Promise.all([import('../lib/claim'), import('../lib/papers'), import('../lib/stellar')]);
+      const [{ atHome, stillFresh }, { fromPem, readPapers }] = await Promise.all([import('../lib/claim'), import('../lib/papers')]);
       const chain = fromPem(pem);
       if (!chain.length) throw new No('There is no certificate in this text. Paste the whole file fullchain.pem.');
       const p = readPapers(chain[0]!);

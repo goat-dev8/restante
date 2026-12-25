@@ -49,7 +49,7 @@ type Challenge = { type: string; url: string; token: string; status: string; err
 export type Proof = { token: string; path: string; text: string; record: string; value: string };
 
 let directory: Promise<Directory> | undefined;
-export const lookUpDirectory = () => (directory ??= fetch(DIRECTORY).then((r) => r.json() as Promise<Directory>).catch((e) => ((directory = undefined), Promise.reject(e))));
+export const lookUpDirectory = () => (directory ??= fetch(DIRECTORY, { signal: AbortSignal.timeout(20_000) }).then((r) => r.json() as Promise<Directory>).catch((e) => ((directory = undefined), Promise.reject(e))));
 
 export class Acme {
   private nonce = '';
@@ -63,12 +63,12 @@ export class Acme {
 
   private async post(url: string, payload: unknown, again = true): Promise<Response> {
     const d = await lookUpDirectory();
-    if (!this.nonce) this.nonce = (await fetch(d.newNonce, { method: 'HEAD', cache: 'no-store' })).headers.get('Replay-Nonce') ?? '';
+    if (!this.nonce) this.nonce = (await fetch(d.newNonce, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(20_000) })).headers.get('Replay-Nonce') ?? '';
     const who = this.account ? { kid: this.account } : { jwk: await jwk(this.key.publicKey) };
     const head = b64(JSON.stringify({ alg: 'ES256', nonce: this.nonce, url, ...who }));
     const body = payload === null ? '' : b64(JSON.stringify(payload));
     const signature = b64(await crypto.subtle.sign(SIGN, this.key.privateKey, enc.encode(`${head}.${body}`)));
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/jose+json' }, body: JSON.stringify({ protected: head, payload: body, signature }) });
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/jose+json' }, body: JSON.stringify({ protected: head, payload: body, signature }), signal: AbortSignal.timeout(30_000) });
     this.nonce = r.headers.get('Replay-Nonce') ?? '';
     if (r.ok) return r;
     const why = (await r.json().catch(() => ({}))) as { type?: string; detail?: string };

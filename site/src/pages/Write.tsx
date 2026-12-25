@@ -8,6 +8,8 @@ import { forget, keep, type Posted } from '../lib/drawer';
 import { mistakenFor, readAddress } from '../lib/names';
 import type { Site } from '../lib/post';
 import { clock, cut, live, money, practice, seeTx, shelf } from '../lib/world';
+import { Unsure, inWords } from '../lib/words';
+import { useCopy } from '../paper/copy';
 import { Postmark } from '../paper/Postmark';
 import { Stamp, VALUES } from '../paper/Stamp';
 import { Typed } from '../paper/Typed';
@@ -17,7 +19,7 @@ import { Tell } from './Tell';
 import { Wallets } from './Wallets';
 import './write.css';
 
-type Now = { at: 'writing' } | { at: 'posting'; wallet: boolean } | { at: 'posted'; p: Posted } | { at: 'returning'; p: Posted } | { at: 'returned'; p: Posted } | { at: 'failed'; why: string; unsure?: boolean };
+type Now = { at: 'writing' } | { at: 'posting'; wallet: boolean } | { at: 'posted'; p: Posted; why?: string } | { at: 'returning'; p: Posted } | { at: 'returned'; p: Posted } | { at: 'failed'; why: string; unsure?: boolean };
 /** What is known about the website. The two that decide whether it can be paid say so when they could not be asked. */
 type Seen = { name: string; site?: Site | null; known?: Known | null; age?: Age | null };
 
@@ -121,18 +123,17 @@ export function Write() {
 
   const send = async (e: FormEvent) => {
     e.preventDefault();
-    if (!ready || locked) return;
+    if (!ready || locked || (now.at === 'failed' && now.unsure)) return;
     if (live && !purse.id) return setWallets(true);
     setNow({ at: 'posting', wallet: !purse.id });
     const until = d.firm && !claimed ? Date.now() + PROMISE : 0;
     let p: Posted = { name, amount: d.value, note: d.note.trim(), at: Date.now(), tx: '', number: null, firm: until };
-    const { inWords, Unsure } = await import('../lib/stellar');
     try {
       const who = await purse.open(d.value);
       setNow({ at: 'posting', wallet: false });
       const { post } = await import('../lib/post');
       // Written down before it leaves, so that a closed page or a dead line never loses it.
-      const r = await post(who, name, p.amount, p.note, until, (tx, open) => keep((p = { ...p, tx, open, at: Date.now() })));
+      const r = await post(who, name, p.amount, p.note, until, (tx, open) => keep((p = { ...p, from: who.id, tx, open, at: Date.now() })));
       const { open: _, ...sent } = { ...p, number: r.number, firm: r.number === null ? 0 : until };
       keep(sent);
       purse.look();
@@ -156,7 +157,8 @@ export function Write() {
       purse.look();
       setNow({ at: 'returned', p: home });
     } catch (err) {
-      setNow({ at: 'failed', why: (await import('../lib/stellar')).inWords(err, 'box') });
+      // It is still in the account of the website, and the page says so.
+      setNow({ at: 'posted', p, why: inWords(err, 'box') });
     }
   };
   const again = () => {
@@ -219,7 +221,7 @@ export function Write() {
             {p ? (
               <After now={now} p={p} onBack={() => void back(p)} onAgain={again} />
             ) : (
-              <button className="press" type="submit" disabled={!ready || locked}>
+              <button className="press" type="submit" disabled={!ready || locked || (now.at === 'failed' && now.unsure)}>
                 <svg viewBox="0 0 160 160" aria-hidden>
                   <defs>
                     <path id="ring" d="M80 80m-61 0a61 61 0 1 1 122 0a61 61 0 1 1-122 0" />
@@ -313,6 +315,7 @@ function Remark({ typed, read, seen, claimed, like, sure, poor, now, onSure, onR
       </p>
     );
   if (now.at === 'posting') return <p>{now.wallet ? 'Opening a test wallet in this browser. That takes about 15 seconds, once.' : 'The network is writing it down. A few seconds.'}</p>;
+  if (now.at === 'posted' && now.why) return <p className="no">{now.why} The letter is still in the account of the website.</p>;
   if (now.at === 'posted') {
     if (now.p.number === null) return <p>It is theirs. The owner of this website has shown their papers here before.</p>;
     return <p>{now.p.firm ? `It is in the account of the website, and you promised to leave it there until ${day(now.p.firm)}.` : 'It is in the account of the website. You can take it back until the owner shows their papers.'} They do not know yet, so tell them.</p>;
@@ -388,14 +391,9 @@ function From({ id, dollars, onChange }: { id: string | null; dollars: number | 
 
 /** The sorting code that machines print on real mail. Here it spells the Stellar account of the website. */
 function Box({ box, claimed }: { box: string; claimed: boolean }) {
-  const [said, setSaid] = useState(false);
-  const copy = () =>
-    void navigator.clipboard.writeText(box).then(() => {
-      setSaid(true);
-      setTimeout(() => setSaid(false), 1500);
-    });
+  const { copied, copy } = useCopy();
   return (
-    <button type="button" className="box" onClick={copy} title={box}>
+    <button type="button" className="box" onClick={() => copy(box)} title={box}>
       <svg viewBox="0 0 224 26" preserveAspectRatio="none" aria-hidden>
         {[...box].map((c, i) => {
           const n = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c);
@@ -403,7 +401,7 @@ function Box({ box, claimed }: { box: string; claimed: boolean }) {
         })}
       </svg>
       <span>
-        {said ? 'Copied' : 'The website’s own Stellar account'} <b>{cut(box, 6, 6)}</b>
+        {copied ? 'Copied' : 'The website’s own Stellar account'} <b>{cut(box, 6, 6)}</b>
         {!claimed && (
           <>
             <br />

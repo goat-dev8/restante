@@ -2,19 +2,15 @@ import { useState } from 'react';
 
 import type { Posted } from '../lib/drawer';
 import { DESKS, notice } from '../lib/notice';
+import { useCopy } from '../paper/copy';
 import { Slip } from '../paper/Slip';
 
 /** Money that nobody knows about helps nobody. This is how the owner hears of it. */
 export function Tell({ p, small = false }: { p: Posted; small?: boolean }) {
   const [open, setOpen] = useState(false);
-  const [said, setSaid] = useState('');
+  const { copied, copy } = useCopy();
   if (p.number === null) return null;
   const n = notice({ ...p, number: p.number });
-  const copy = (what: string, text: string) =>
-    void navigator.clipboard.writeText(text).then(() => {
-      setSaid(what);
-      setTimeout(() => setSaid(''), 1600);
-    });
   const mail = (to: string) => `mailto:${to}?subject=${encodeURIComponent(n.subject)}&body=${encodeURIComponent(n.body)}`;
   return (
     <>
@@ -40,11 +36,11 @@ export function Tell({ p, small = false }: { p: Posted; small?: boolean }) {
             .
           </p>
           <div className="row">
-            <button type="button" className="label" onClick={() => copy('text', n.body)}>
-              {said === 'text' ? 'Copied' : 'Copy the text'}
+            <button type="button" className="label" onClick={() => copy(n.body, 'text')}>
+              {copied === 'text' ? 'Copied' : 'Copy the text'}
             </button>
-            <button type="button" className="label" onClick={() => copy('link', n.link)}>
-              {said === 'link' ? 'Copied' : 'Copy the link'}
+            <button type="button" className="label" onClick={() => copy(n.link, 'link')}>
+              {copied === 'link' ? 'Copied' : 'Copy the link'}
             </button>
           </div>
         </Slip>

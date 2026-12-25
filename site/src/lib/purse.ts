@@ -1,7 +1,8 @@
-import { Account, Asset, Keypair, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
+import { Asset, Keypair, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
 
 import { type Signer, testSigner } from './signer';
-import { No, submit } from './stellar';
+import { at, inTurn, submit } from './stellar';
+import { No } from './words';
 import { live, world } from './world';
 
 /**
@@ -44,9 +45,10 @@ export async function dollarsIn(id: string): Promise<number | null> {
 
 /** Makes an account able to hold dollars. On Stellar every account says for itself which money it takes. */
 export async function trust(who: Signer): Promise<void> {
-  const a = await read(who.id);
-  if (!a) throw new No('This account does not exist on the network yet. Send it a few XLM first.');
-  await submit(who, new TransactionBuilder(new Account(who.id, a.sequence), { fee: '20000', networkPassphrase: world.network }).addOperation(Operation.changeTrust({ asset: dollar })).setTimeout(90).build());
+  await inTurn(who, async () => {
+    const t = new TransactionBuilder(await at(who.id), { fee: '20000', networkPassphrase: world.network }).addOperation(Operation.changeTrust({ asset: dollar })).setTimeout(90);
+    await submit(who, t.build());
+  });
 }
 
 /** Opens a wallet, or finds the one from last time, and sees to it that there are test dollars in it. */
@@ -68,9 +70,13 @@ async function fill(): Promise<Signer> {
   if (!a) throw new Error('network 404');
   if (Number(a.balances.find(isDollar)?.balance ?? 0) >= 20) return testSigner(key);
   // Test coins are free. Some of them buy test dollars on the test market.
-  const t = new TransactionBuilder(new Account(me, a.sequence), { fee: '20000', networkPassphrase: world.network }).setTimeout(90);
-  if (!a.balances.some(isDollar)) t.addOperation(Operation.changeTrust({ asset: dollar }));
-  t.addOperation(Operation.pathPaymentStrictSend({ sendAsset: Asset.native(), sendAmount: '60', destination: me, destAsset: dollar, destMin: '1', path: [] }));
-  await submit(testSigner(key), t.build());
-  return testSigner(key);
+  const who = testSigner(key);
+  const able = a.balances.some(isDollar);
+  await inTurn(who, async () => {
+    const t = new TransactionBuilder(await at(me), { fee: '20000', networkPassphrase: world.network }).setTimeout(90);
+    if (!able) t.addOperation(Operation.changeTrust({ asset: dollar }));
+    t.addOperation(Operation.pathPaymentStrictSend({ sendAsset: Asset.native(), sendAmount: '60', destination: me, destAsset: dollar, destMin: '1', path: [] }));
+    await submit(who, t.build());
+  });
+  return who;
 }

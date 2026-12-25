@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import type { Outcome, Stage } from '../lib/claim';
@@ -8,6 +8,8 @@ import type { Papers } from '../lib/papers';
 import type { Claiming } from '../lib/pocket';
 import type { Letter, Site } from '../lib/post';
 import { clock, cut, live, money, practice, seeAccount, seeContract, seeTx, span, world } from '../lib/world';
+import { No, inWords } from '../lib/words';
+import { Copy } from '../paper/copy';
 import { Small } from '../paper/Small';
 import { Typed } from '../paper/Typed';
 import { usePurse } from '../purse';
@@ -31,7 +33,7 @@ const words = async (e: unknown) => {
     if (e.kind === 'proof') return `Let’s Encrypt could not see the proof. It said: ${e.message}`;
     return `Let’s Encrypt said no: ${e.message}`;
   }
-  return (await import('../lib/stellar')).inWords(e);
+  return inWords(e);
 };
 
 /** The other side of the counter: the one who runs the website shows its papers and gets its account. */
@@ -68,7 +70,6 @@ export default function Collect() {
   /** The account that will keep the website. */
   const keeperToBe = async () => {
     const { StrKey } = await import('@stellar/stellar-sdk');
-    const { No } = await import('../lib/stellar');
     const text = other.trim();
     if (!text) return (await purse.open()).id;
     if (!StrKey.isValidEd25519PublicKey(text) && !StrKey.isValidContract(text)) throw new No('That is not a Stellar account. It starts with G or C and has 56 letters.');
@@ -150,7 +151,7 @@ export default function Collect() {
   const accused = !!r?.next && r.keeper === purse.id;
   // The last keeper of a website whose papers have run out. What came in letters since then is not theirs.
   const lapsed = !!r && !keeper && !r.next && r.proved !== 0n && r.keeper === purse.id && Date.now() < (Number(r.proved) + 180 * 86_400) * 1000;
-  const rest = mine ? Math.round((mine.dollars - mine.letters.filter((l) => !l.theirs).reduce((n, l) => n + l.amount, 0)) * 100) / 100 : 0;
+  const rest = mine ? Math.floor((mine.dollars - mine.letters.filter((l) => !l.theirs).reduce((n, l) => n + l.amount, 0)) * 100 + 1e-6) / 100 : 0;
   const due = r?.next && Number(r.at) * 1000 <= Date.now();
 
   return (
@@ -319,26 +320,6 @@ function Hole({ name, pile }: { name: string; pile: Pile | null }) {
         )}
       </p>
     </div>
-  );
-}
-
-export function Copy({ text, children }: { text: string; children: ReactNode }) {
-  const [said, setSaid] = useState(false);
-  return (
-    <button
-      type="button"
-      className="copy"
-      onClick={() =>
-        void navigator.clipboard.writeText(text).then(() => {
-          setSaid(true);
-          setTimeout(() => setSaid(false), 1400);
-        })
-      }
-    >
-      <span>{children}</span>
-      <code>{text}</code>
-      <em aria-live="polite">{said ? 'Copied' : 'Copy'}</em>
-    </button>
   );
 }
 

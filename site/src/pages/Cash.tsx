@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { Anchor, CashState } from '../lib/anchor';
 import { cut, live, money, shelf, world } from '../lib/world';
+import { inWords } from '../lib/words';
 import { usePurse } from '../purse';
 
-type Open = { id: string; token: string; url: string; paid?: string };
+type Open = { id: string; token: string; url: string; amount: number; paid?: string };
 const spot = (name: string) => shelf(`cash.${name}`);
 const kept = (name: string): Open | null => {
   try {
@@ -13,7 +14,6 @@ const kept = (name: string): Open | null => {
     return null;
   }
 };
-const words = async (e: unknown) => (await import('../lib/stellar')).inWords(e, 'box');
 /** States in which nothing more will happen (SEP-24). */
 const OVER = ['completed', 'refunded', 'expired', 'error', 'no_market', 'too_small', 'too_large'];
 
@@ -53,6 +53,8 @@ export function Cash({ name, box, dollars, onChange }: { name: string; box: stri
   const start = async () => {
     // Opened at once, because browsers do not let a page open a window later on.
     const win = window.open('about:blank', '_blank', 'width=520,height=760');
+    // The desk must not be able to change this page through its window.
+    if (win) win.opener = null;
     setBusy('start');
     setWhy('');
     try {
@@ -61,10 +63,10 @@ export function Cash({ name, box, dollars, onChange }: { name: string; box: stri
       const token = await m.logIn(a, box, await purse.open());
       const c = await m.cashOut(a, token, box, Number(amount));
       if (win) win.location.href = c.url;
-      put({ id: c.id, token, url: c.url });
+      put({ id: c.id, token, url: c.url, amount: Number(amount) });
     } catch (e) {
       win?.close();
-      setWhy(await words(e));
+      setWhy(inWords(e, 'box'));
     }
     setBusy('');
   };
@@ -77,7 +79,7 @@ export function Cash({ name, box, dollars, onChange }: { name: string; box: stri
       put({ ...job, paid: await payDesk(who, name, state) });
       onChange();
     } catch (e) {
-      setWhy(await words(e));
+      setWhy(inWords(e, 'box'));
     }
     setBusy('');
   };
@@ -116,8 +118,9 @@ export function Cash({ name, box, dollars, onChange }: { name: string; box: stri
             <>
               <p>
                 It waits for <b>{money(state.amount)}</b> from {name}, at {cut(state.to, 5, 5)}.
+                {state.amount !== job.amount && ` You asked for ${money(job.amount)}, so look at the form again before you send.`}
               </p>
-              <button type="button" className="label is-red" disabled={!!busy} onClick={() => void send()}>
+              <button type="button" className="label is-red" disabled={!!busy || state.amount > dollars} onClick={() => void send()}>
                 {busy ? 'Paying' : `Send it ${money(state.amount)}`}
               </button>
             </>
