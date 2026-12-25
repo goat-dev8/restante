@@ -1,0 +1,85 @@
+.many__packages {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+.field textarea {
+  display: block;
+  width: 100%;
+  padding: 14px;
+  border: 1.5px solid #8b7a8d;
+  border-radius: 5px;
+  background: #fff;
+  color: var(--ink);
+  font: 400 16px/1.6 var(--hand);
+  resize: vertical;
+}
+.field textarea::placeholder {
+  color: #6b5d6d;
+  opacity: 1;
+}
+/* A ledger: ruled, with the sum under a double line */
+.ledger {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--sheet);
+}
+.ledger th,
+.ledger td {
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.ledger th {
+  border-bottom: 2px solid var(--ink);
+  font: 700 20px/1.2 var(--label);
+}
+.ledger td:first-child {
+  font: 700 17px var(--hand);
+}
+.ledger th:last-child,
+.ledger td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+.ledger .is-out td {
+  color: var(--red-ink);
+}
+.ledger .is-out td:last-child {
+  text-decoration: line-through;
+}
+.ledger tfoot td {
+  border-top: 5px double var(--ink);
+  border-bottom: 0;
+  font: 750 24px var(--label);
+}
+.many__left li {
+  padding: 5px 0;
+}
+.many__left summary {
+  min-height: 44px;
+  padding: 9px 0;
+  font: 700 21px var(--label);
+  cursor: pointer;
+}
+@media (max-width: 620px) {
+  .ledger thead {
+    display: none;
+  }
+  .ledger tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    border-bottom: 1px solid var(--rule);
+  }
+  .ledger tbody td {
+    padding: 4px 12px;
+    border: 0;
+  }
+  .ledger tbody td:nth-child(2),
+  .ledger tbody td:nth-child(3) {
+    grid-column: 1 / -1;
+    order: 3;
+    font-size: 16px;
+  }
+}

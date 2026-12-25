@@ -9,7 +9,7 @@
 // Build the contracts first: cd ../contracts && stellar contract build
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { Account, Address, Keypair, nativeToScVal, Operation, rpc, scValToNative, TransactionBuilder } from '@stellar/stellar-sdk';
+import { Account, Address, Keypair, nativeToScVal, Operation, rpc, scValToNative, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 
 const here = (p) => new URL(p, import.meta.url);
 const NETWORKS = {
@@ -19,7 +19,6 @@ const NETWORKS = {
 const DAY = 86_400;
 /** From the root down. Each one is signed by the one it names. */
 const AUTHORITIES = [
-  ['root-ye', 'isrg-root-x2'],
   ['ye1', 'root-ye'],
   ['ye2', 'root-ye'],
   ['e7', 'isrg-root-x2'],
@@ -81,6 +80,12 @@ const until = (b) => {
   return BigInt(Date.parse(full.replace(/(....)(..)(..)(..)(..)(..)Z/, '$1-$2-$3T$4:$5:$6Z')) / 1000);
 };
 
+/** A root the clerk trusts from its first day. Its fields have to stand in the order of the alphabet. */
+const rootOf = (key, end) =>
+  xdr.ScVal.scvMap([
+    new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('key'), val: v.bytes(key) }),
+    new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('until'), val: v.u64(end) }),
+  ]);
 const v = {
   bytes: (b) => nativeToScVal(b, { type: 'bytes' }),
   u64: (n) => nativeToScVal(n, { type: 'u64' }),
@@ -121,10 +126,14 @@ if (dry) {
   console.log('Nothing was sent. Add --spend to do it with real XLM.');
   process.exit(0);
 }
-const root = cert('isrg-root-x2');
+const x2 = cert('isrg-root-x2');
+// Let's Encrypt has two roots with elliptic curves. The new one, Root YE, is known here by the certificate that the old
+// one signed for it. It is a root of its own, so it is trusted for as long as the old one is, and not only until that
+// certificate ends in 2032.
+const roots = [rootOf(keyOf(x2), until(x2)), rootOf(keyOf(cert('root-ye')), until(x2))];
 // For tests only: a clerk that knows a made-up authority instead, so that claims can be tried without Let's Encrypt.
 const practice = name === 'testnet' && process.env.PRACTICE_ROOT;
-const clerk = await create('create clerk', code.clerk, practice ? [v.bytes(Buffer.from(practice, 'hex')), v.u64(2_000_000_000n)] : [v.bytes(keyOf(root)), v.u64(until(root))]);
+const clerk = await create('create clerk', code.clerk, [xdr.ScVal.scvVec(practice ? [rootOf(Buffer.from(practice, 'hex'), 2_000_000_000n)] : roots)]);
 for (const [c, by] of practice ? [] : AUTHORITIES) {
   const id = await call(`learn ${c}`, clerk, 'learn', v.bytes(cert(c)), v.bytes(sha(keyOf(cert(by)))), v.bytes(hint(cert(c))));
   if (!Buffer.from(id).equals(sha(keyOf(cert(c))))) throw new Error(`the clerk learned something else than ${c}`);

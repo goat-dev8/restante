@@ -1,0 +1,76 @@
+import { useState } from 'react';
+
+import type { Kind } from '../lib/signer';
+import { cut, live, money, seeAccount } from '../lib/world';
+import { Slip } from '../paper/Slip';
+import { usePurse } from '../purse';
+import './wallets.css';
+
+const NAMES: Record<Kind, [string, string]> = {
+  freighter: ['Freighter', 'The browser extension of Stellar'],
+  albedo: ['Albedo', 'Opens a small window. Nothing to install'],
+  test: ['A test wallet', 'Made in this browser, with free test dollars'],
+};
+
+/** Whose money it is. */
+export function Wallets({ onClose }: { onClose: () => void }) {
+  const purse = usePurse();
+  const [busy, setBusy] = useState<Kind | null>(null);
+  const [why, setWhy] = useState('');
+  const take = async (k: Kind) => {
+    setBusy(k);
+    setWhy('');
+    try {
+      await purse.use(k);
+      onClose();
+    } catch (e) {
+      setWhy((await import('../lib/stellar')).inWords(e));
+      setBusy(null);
+    }
+  };
+  return (
+    <Slip title="Pay from" onClose={onClose}>
+      {purse.id && (
+        <p>
+          Now:{' '}
+          <a href={seeAccount(purse.id)} target="_blank" rel="noreferrer">
+            {cut(purse.id, 6, 6)}
+          </a>
+          , {NAMES[purse.kind!][0]}
+          {purse.dollars !== null && `, ${money(purse.dollars)}`}
+          {purse.dollars === null && '. It cannot hold USDC yet: add a trustline for it in your wallet'}
+        </p>
+      )}
+      <ul className="wallets">
+        {(['freighter', 'albedo', 'test'] as Kind[])
+          .filter((k) => !(live && k === 'test'))
+          .map((k) => (
+            <li key={k}>
+              <button type="button" onClick={() => void take(k)} disabled={!!busy} aria-current={purse.kind === k || undefined}>
+                <b>{NAMES[k][0]}</b>
+                <span>{busy === k ? (k === 'test' ? 'Opening it. About 20 seconds' : 'Waiting for your wallet') : NAMES[k][1]}</span>
+              </button>
+            </li>
+          ))}
+      </ul>
+      {why && (
+        <p className="no" role="alert">
+          {why}
+        </p>
+      )}
+      {purse.kind === 'test' && <p>The key of a test wallet stays in this browser. That is fine for test dollars and not for real ones.</p>}
+      {purse.id && (
+        <button
+          type="button"
+          className="quiet"
+          onClick={() => {
+            purse.leave();
+            onClose();
+          }}
+        >
+          Disconnect
+        </button>
+      )}
+    </Slip>
+  );
+}

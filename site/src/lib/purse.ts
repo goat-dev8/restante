@@ -40,17 +40,21 @@ export async function dollarsIn(id: string): Promise<number | null> {
 }
 
 /** Opens a wallet, or finds the one from last time, and sees to it that there are test dollars in it. */
-export async function openPurse(): Promise<Signer> {
+export const openPurse = (): Promise<Signer> => (globalThis.navigator?.locks ? navigator.locks.request(SHELF, () => fill()).then((s) => s) : fill());
+
+/** Two tabs at once must not make two wallets, because the second would push the first one out. */
+async function fill(): Promise<Signer> {
   if (live) throw new No('Connect a wallet first. Test wallets are for the test network only.');
   const key = kept() ?? Keypair.random();
+  // Kept before it is used, so that a closed tab never loses a wallet that money went into.
+  localStorage.setItem(SHELF, key.secret());
   const me = key.publicKey();
-  let a = kept() ? await read(me) : null;
+  let a = await read(me);
   if (!a) {
     const r = await fetch(`https://friendbot.stellar.org/?addr=${me}`, { signal: AbortSignal.timeout(30_000) });
     if (!r.ok && r.status !== 400) throw new Error(`network ${r.status}`);
     a = await read(me);
   }
-  localStorage.setItem(SHELF, key.secret());
   if (!a) throw new Error('network 404');
   if (Number(a.balances.find(isDollar)?.balance ?? 0) >= 20) return testSigner(key);
   // Test coins are free. Some of them buy test dollars on the test market.

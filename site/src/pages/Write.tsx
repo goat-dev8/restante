@@ -1,22 +1,31 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 
-import { cameBack, keep, type Posted } from '../lib/drawer';
+import type { Age } from '../lib/age';
 import type { Known } from '../lib/dns';
-import { asAddress, lookalike } from '../lib/names';
+import { forget, keep, type Posted } from '../lib/drawer';
+import { mistakenFor, readAddress } from '../lib/names';
 import type { Site } from '../lib/post';
-import { clock, cut, money, seeAccount, seeTx } from '../lib/world';
+import { clock, cut, live, money, seeTx } from '../lib/world';
 import { Postmark } from '../paper/Postmark';
 import { Stamp, VALUES } from '../paper/Stamp';
 import { Typed } from '../paper/Typed';
 import { usePurse } from '../purse';
 import { Letter } from './Letter';
+import { Tell } from './Tell';
+import { Wallets } from './Wallets';
 import './write.css';
 
-type Now = { at: 'writing' } | { at: 'posting'; wallet: boolean } | { at: 'posted'; p: Posted } | { at: 'returning'; p: Posted } | { at: 'returned'; p: Posted } | { at: 'failed'; why: string };
-type Seen = { name: string; site?: Site; known?: Known; silent?: boolean };
+type Now = { at: 'writing' } | { at: 'posting'; wallet: boolean } | { at: 'posted'; p: Posted } | { at: 'returning'; p: Posted } | { at: 'returned'; p: Posted } | { at: 'failed'; why: string; unsure?: boolean };
+/** What is known about the website. The two that decide whether it can be paid say so when they could not be asked. */
+type Seen = { name: string; site?: Site | null; known?: Known | null; age?: Age | null };
 
+const DAY = 86_400_000;
+/** A sender can promise to leave the money for this long. */
+const PROMISE = 30 * DAY;
+/** The most that fits on a stamp. */
+const MOST = 99_999.99;
 /** Reserved for examples, so they belong to nobody. */
 const GHOSTS = ['your-supplier.example', 'the-choir.example', 'free-fonts.example'];
 
@@ -49,61 +58,92 @@ function useLow() {
   return low;
 }
 
+/** An envelope that somebody began stays written while they look at another page. */
+const DRAFT = 'restante.draft';
+type Draft = { typed: string; note: string; other: string; free: boolean; value: number; firm: boolean };
+function begun(params: URLSearchParams): Draft {
+  const asked = Number(params.get('amount'));
+  const amount = asked > 0 && asked <= MOST ? asked : 0;
+  const none: Draft = { typed: params.get('to') ?? '', note: params.get('note') ?? '', value: amount || 5, free: !!amount && !VALUES.includes(amount as 5), other: amount && !VALUES.includes(amount as 5) ? String(amount) : '', firm: false };
+  if (none.typed || none.note || amount) return none;
+  try {
+    return { ...none, ...(JSON.parse(sessionStorage.getItem(DRAFT) ?? '{}') as Partial<Draft>) };
+  } catch {
+    return none;
+  }
+}
+
 /** The whole window is one envelope. Write an address on it, stick money on it, post it. */
 export function Write() {
   const [params] = useSearchParams();
-  const [typed, setTyped] = useState(params.get('to') ?? '');
-  const [note, setNote] = useState(params.get('note') ?? '');
-  const [value, setValue] = useState<number>(VALUES.includes(Number(params.get('amount')) as 5) ? Number(params.get('amount')) : 5);
+  const [d, setD] = useState(() => begun(params));
+  const put = (more: Partial<Draft>) => setD((x) => ({ ...x, ...more }));
   const [now, setNow] = useState<Now>({ at: 'writing' });
   const [seen, setSeen] = useState<Seen | null>(null);
+  const [round, setRound] = useState(0);
+  const [sure, setSure] = useState('');
+  const [wallets, setWallets] = useState(false);
   const purse = usePurse();
   const top = useRef<HTMLElement>(null);
-  const name = asAddress(typed);
-  const ghost = useGhost(!typed);
+  const read = readAddress(d.typed);
+  const { name } = read;
+  const ghost = useGhost(!d.typed);
   const low = useLow();
   const locked = now.at !== 'writing' && now.at !== 'failed';
+  const p = 'p' in now ? now.p : null;
 
   useEffect(() => {
     document.title = 'Restante: send money to a website';
   }, []);
+  useEffect(() => sessionStorage.setItem(DRAFT, JSON.stringify(d)), [d]);
   useEffect(() => {
     if (!name) return setSeen(null);
     let gone = false;
     setSeen({ name });
     const wait = setTimeout(() => {
       const tell = (more: Partial<Seen>) => !gone && setSeen((s) => ({ ...s!, ...more }));
-      import('../lib/post').then((m) => m.lookAt(name)).then((site) => tell({ site }), () => tell({ silent: true }));
-      import('../lib/dns').then((m) => m.lookUp(name)).then((known) => tell({ known }), () => {});
+      import('../lib/post').then((m) => m.lookAt(name)).then((site) => tell({ site }), () => tell({ site: null }));
+      import('../lib/dns').then((m) => m.lookUp(name)).then((known) => tell({ known }), () => tell({ known: null }));
+      import('../lib/age').then((m) => m.ageOf(name)).then((age) => tell({ age }), () => {});
     }, 320);
     return () => {
       gone = true;
       clearTimeout(wait);
     };
-  }, [name]);
+  }, [name, round]);
 
-  const claimed = !!seen?.site?.claimed;
-  const unknown = seen?.known?.exists === false;
-  const refuses = !!seen?.known && seen.known.exists && !seen.known.takes && !claimed;
-  const odd = !!name && lookalike(name);
-  const ready = !!name && !unknown && !refuses && !odd;
+  const claimed = !!seen?.site?.keeper;
+  const like = name ? mistakenFor(name) : '';
+  const poor = purse.dollars !== null && purse.kind !== 'test' && purse.dollars < d.value;
+  // Nothing can be posted until every question has its answer. No answer is not a yes.
+  const good = !!seen?.site && !!seen.known?.exists && (seen.known.takes || claimed);
+  const ready = !!name && d.value > 0 && good && !('odd' in read && read.odd) && (!like || sure === name) && !poor;
 
   const send = async (e: FormEvent) => {
     e.preventDefault();
     if (!ready || locked) return;
+    if (live && !purse.id) return setWallets(true);
     setNow({ at: 'posting', wallet: !purse.id });
+    const until = d.firm && !claimed ? Date.now() + PROMISE : 0;
+    let p: Posted = { name, amount: d.value, note: d.note.trim(), at: Date.now(), tx: '', number: null, firm: until, open: true };
+    const { inWords, Unsure } = await import('../lib/stellar');
     try {
-      const key = await purse.open(value);
+      const who = await purse.open(d.value);
       setNow({ at: 'posting', wallet: false });
       const { post } = await import('../lib/post');
-      const r = await post(key, name, value, note.trim());
-      const p: Posted = { name, amount: value, note: note.trim(), at: Date.now(), ...r };
-      keep(p);
+      // Written down before it leaves, so that a closed page or a dead line never loses it.
+      const r = await post(who, name, p.amount, p.note, until, (tx) => keep((p = { ...p, tx, at: Date.now() })));
+      const { open: _, ...sent } = { ...p, number: r.number, firm: r.number === null ? 0 : until };
+      keep(sent);
       purse.look();
-      setNow({ at: 'posted', p });
+      sessionStorage.removeItem(DRAFT);
+      setNow({ at: 'posted', p: sent });
     } catch (err) {
       console.error('post', err);
-      setNow({ at: 'failed', why: (await import('../lib/stellar')).inWords(err) });
+      const unsure = err instanceof Unsure;
+      if (!unsure && p.tx) forget(p);
+      purse.look();
+      setNow({ at: 'failed', why: inWords(err), unsure });
     }
   };
   const back = async (p: Posted) => {
@@ -111,40 +151,35 @@ export function Write() {
     try {
       const { recall } = await import('../lib/post');
       const r = await recall(await purse.open(), p.name, p.number!);
-      cameBack(p.tx, r.tx);
+      const home = { ...p, back: r.tx, returned: Date.now() };
+      keep(home);
       purse.look();
-      setNow({ at: 'returned', p: { ...p, back: r.tx } });
+      setNow({ at: 'returned', p: home });
     } catch (err) {
-      setNow({ at: 'failed', why: (await import('../lib/stellar')).inWords(err) });
+      setNow({ at: 'failed', why: (await import('../lib/stellar')).inWords(err, 'box') });
     }
   };
   const again = () => {
     setNow({ at: 'writing' });
-    setTyped('');
-    setNote('');
-    top.current?.querySelector('input')?.focus();
+    put({ typed: '', note: '', firm: false });
+    top.current?.querySelector<HTMLInputElement>('.address input')?.focus();
   };
-  const p = 'p' in now ? now.p : null;
 
   return (
     <>
       <main className={`envelope is-${now.at}`} ref={top}>
         <form className="envelope__in" onSubmit={send}>
-          <h1>Send money to a website</h1>
-
-          <div className="postage" role="radiogroup" aria-label="How much, in test dollars">
-            {!locked &&
-              VALUES.map((v) => (
-                <button key={v} type="button" role="radio" aria-checked={v === value} aria-label={money(v)} onClick={() => setValue(v)}>
-                  <Stamp value={v} seed={name} />
-                </button>
-              ))}
+          <div className="title">
+            <h1>Send money to a website</h1>
+            <p>{live ? 'Dollars (USDC) on Stellar' : 'Test dollars (USDC) on Stellar'}</p>
           </div>
+
+          {!locked && <Postage d={d} name={name} put={put} />}
           <div className="corner">
             <span className="corner__place">Stamp</span>
             <AnimatePresence mode="popLayout">
-              <motion.div key={value} className="corner__stamp" initial={{ x: -90, y: 46, rotate: 9, scale: 0.72, opacity: 0 }} animate={{ x: 0, y: 0, rotate: 2.2, scale: 1, opacity: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ type: 'spring', stiffness: 300, damping: 24 }}>
-                <Stamp value={value} seed={name} />
+              <motion.div key={d.free ? 'other' : d.value} className="corner__stamp" initial={{ x: -90, y: 46, rotate: 9, scale: 0.72, opacity: 0 }} animate={{ x: 0, y: 0, rotate: 2.2, scale: 1, opacity: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ type: 'spring', stiffness: 300, damping: 24 }}>
+                <Stamp value={d.value} seed={name} />
               </motion.div>
             </AnimatePresence>
             {p && (
@@ -157,20 +192,27 @@ export function Write() {
           <div className="address">
             <p className="address__to">To the person who runs</p>
             <div className="address__line">
-              <Typed label="Web address" value={typed} onValue={setTyped} sizes={[low ? 80 : 104, 21]} ghost={ghost} inputMode="url" enterKeyHint="next" readOnly={locked} />
+              <Typed label="Web address" value={d.typed} onValue={(typed) => put({ typed })} sizes={[low ? 80 : 104, 13]} ghost={ghost} inputMode="url" enterKeyHint="next" readOnly={locked} />
             </div>
             <div className="address__line is-note">
               <span aria-hidden>For</span>
-              <Typed label="What it is for. Everybody can read this. It may stay empty." value={note} onValue={setNote} sizes={[34, 19]} ghost="Invoice 1042" maxLength={80} readOnly={locked} />
+              <Typed label="What it is for. Everybody can read this. It may stay empty." value={d.note} onValue={(note) => put({ note })} sizes={[34, 15]} ghost="Invoice 1042" maxLength={80} readOnly={locked} />
+              <small aria-hidden>public</small>
             </div>
+            {!claimed && !locked && (
+              <label className="promise">
+                <input type="checkbox" checked={d.firm} onChange={(e) => put({ firm: e.target.checked })} />
+                <span>I promise to leave it for 30 days</span>
+              </label>
+            )}
             <div className="address__say" role="status">
-              <Remark typed={typed} name={name} seen={seen} claimed={claimed} unknown={unknown} refuses={refuses} odd={odd} now={now} />
+              <Remark typed={d.typed} read={read} seen={seen} claimed={claimed} like={like} sure={sure === name} poor={poor} now={now} onSure={() => setSure(name)} onRetry={() => setRound(round + 1)} />
             </div>
           </div>
 
           <div className="foot">
-            <From id={purse.id} dollars={purse.dollars} />
-            {seen?.site && !unknown && !refuses && <Box box={seen.site.box} />}
+            <From id={purse.id} dollars={purse.dollars} onChange={() => setWallets(true)} />
+            {good && seen?.site && <Box box={seen.site.box} claimed={claimed} />}
           </div>
 
           <div className="act">
@@ -186,7 +228,7 @@ export function Write() {
                   <circle cx="80" cy="80" r="46" className="press__in" />
                   <text>
                     <textPath href="#ring" startOffset="1%" textLength="372">
-                      HELD UNTIL CALLED FOR · TEST DOLLARS ·
+                      {live ? 'HELD UNTIL CALLED FOR · POSTE RESTANTE ·' : 'HELD UNTIL CALLED FOR · TEST DOLLARS ·'}
                     </textPath>
                   </text>
                 </svg>
@@ -203,68 +245,147 @@ export function Write() {
           </AnimatePresence>
         </form>
         <a className="peek" href="#how">
-          There is a letter inside
+          How it works
         </a>
       </main>
+      {wallets && <Wallets onClose={() => setWallets(false)} />}
       <Letter />
     </>
   );
 }
 
-function Remark({ typed, name, seen, claimed, unknown, refuses, odd, now }: { typed: string; name: string; seen: Seen | null; claimed: boolean; unknown: boolean; refuses: boolean; odd: boolean; now: Now }) {
-  if (now.at === 'failed') return <p className="no">{now.why}</p>;
-  if (now.at === 'posting') return <p>{now.wallet ? 'Opening a test wallet in this browser. That takes about 20 seconds, once.' : 'The network is writing it down. About 7 seconds.'}</p>;
-  if (now.at === 'posted') return <p>{now.p.number === null ? <>The owner has it. It went straight to their account.</> : <>Held at the counter. It is yours until the owner calls for it.</>}</p>;
-  if (now.at === 'returning') return <p>Bringing it back.</p>;
-  if (now.at === 'returned') return <p>{money(now.p.amount)} is back in your wallet.</p>;
-  if (!typed.trim()) return <p>Any site you know. The owner needs no wallet and no sign-up yet.</p>;
-  if (!name) return <p>Keep going. It looks like example.com.</p>;
-  if (unknown)
-    return (
-      <>
-        <span className="rubber">Address unknown</span>
-        <p className="no">There is no website at {name}.</p>
-      </>
-    );
-  if (odd) return <p className="no">This address uses letters of another alphabet. It may only look like the one you know.</p>;
-  if (refuses)
-    return (
-      <>
-        <span className="rubber">Cannot deliver</span>
-        <p className="no">
-          {name} takes papers only from {seen!.known!.only.join(', ') || 'nobody'}, so its owner could not collect this.
-        </p>
-      </>
-    );
-  if (!seen?.site) return <p>{seen?.silent ? 'The test network is slow to answer. You can still post it.' : 'Looking it up.'}</p>;
-  return claimed ? <p>The owner has called here before. Money goes straight to them, and cannot be returned.</p> : <p>Nobody has called for it yet. It will be held, and you can take it back.</p>;
-}
-
-function From({ id, dollars }: { id: string | null; dollars: number | null }) {
+/** A small sheet of stamps to choose from, with a blank one for any other amount. */
+function Postage({ d, name, put }: { d: Draft; name: string; put: (d: Partial<Draft>) => void }) {
+  const all = [...VALUES, 0] as const;
+  const at = d.free ? all.length - 1 : VALUES.indexOf(d.value as 5);
+  const choose = (i: number) => (all[i] ? put({ free: false, value: all[i] }) : put({ free: true, value: Number(d.other) || 0 }));
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step || (e.target as HTMLElement).tagName === 'INPUT') return;
+    e.preventDefault();
+    const to = (at + step + all.length) % all.length;
+    choose(to);
+    e.currentTarget.querySelectorAll<HTMLButtonElement>('[role=radio]')[to]?.focus();
+  };
   return (
-    <div className="from">
-      <b>From</b>
-      {id ? (
-        <span>
-          <a href={seeAccount(id)} target="_blank" rel="noreferrer">
-            {cut(id, 5, 5)}
-          </a>
-          <br />
-          <span className="num">{dollars === null ? 'a wallet in this browser' : `${money(dollars)} in test dollars`}</span>
-        </span>
-      ) : (
-        <span>
-          a test wallet,
-          <br />
-          made when you post
-        </span>
+    <div className="postage" role="radiogroup" aria-label={`How much, in ${live ? '' : 'test '}dollars`} onKeyDown={move}>
+      {all.map((v, i) => (
+        <button key={v} type="button" role="radio" aria-checked={i === at} tabIndex={i === Math.max(0, at) ? 0 : -1} aria-label={v ? money(v) : 'Another amount'} onClick={() => choose(i)}>
+          <Stamp value={v} seed={name} />
+        </button>
+      ))}
+      {d.free && (
+        <label className="postage__other">
+          <span aria-hidden>$</span>
+          <input
+            aria-label="How much, in dollars"
+            inputMode="decimal"
+            autoFocus={!d.other}
+            value={d.other}
+            placeholder="0.00"
+            onChange={(e) => {
+              const v = e.target.value.replace(',', '.').replace(/[^\d.]/g, '');
+              if (/^\d{0,5}(\.\d{0,2})?$/.test(v)) put({ other: v, value: Number(v) || 0 });
+            }}
+          />
+        </label>
       )}
     </div>
   );
 }
 
-/** The sorting code that machines print on real mail. Here it spells the site's Stellar address. */
-function Box({ box }: { box: string }) {
+type RemarkProps = { typed: string; read: ReturnType<typeof readAddress>; seen: Seen | null; claimed: boolean; like: string; sure: boolean; poor: boolean; now: Now; onSure: () => void; onRetry: () => void };
+
+/** One answer at a time to: can I pay this, and what will happen? */
+function Remark({ typed, read, seen, claimed, like, sure, poor, now, onSure, onRetry }: RemarkProps) {
+  const bad = (mark: string, text: ReactNode) => (
+    <>
+      {mark && <span className="rubber">{mark}</span>}
+      <p className="no">{text}</p>
+    </>
+  );
+  if (now.at === 'failed')
+    return (
+      <p className="no">
+        {now.why} {now.unsure && <Link to="/sent">Look there</Link>}
+      </p>
+    );
+  if (now.at === 'posting') return <p>{now.wallet ? 'Opening a test wallet in this browser. That takes about 15 seconds, once.' : 'The network is writing it down. A few seconds.'}</p>;
+  if (now.at === 'posted') {
+    if (now.p.number === null) return <p>It is theirs. The owner of this website has shown their papers here before.</p>;
+    return <p>{now.p.firm ? `It is in the account of the website, and you promised to leave it there until ${day(now.p.firm)}.` : 'It is in the account of the website. You can take it back until the owner shows their papers.'} They do not know yet, so tell them.</p>;
+  }
+  if (now.at === 'returning') return <p>Bringing it back.</p>;
+  if (now.at === 'returned') return <p>{money(now.p.amount)} is back in your wallet.</p>;
+  if (!typed.trim())
+    return (
+      <p>
+        Any website you know. Its owner needs no wallet and no sign-up yet. Or post <Link to="/many">many at once</Link>.
+      </p>
+    );
+  if (!read.name) return <p className={read.why.startsWith('Keep') ? '' : 'no'}>{read.why}</p>;
+  const { name, shown, odd } = read as Extract<typeof read, { shown: string }>;
+  if (odd) return bad('Cannot deliver', `${shown} uses letters of another alphabet that look like ours. It may not be the one you know.`);
+  if (seen?.known && !seen.known.exists) return bad('Address unknown', `There is no website at ${shown}.`);
+  if (seen?.known && !seen.known.takes && !claimed) return bad('Cannot deliver', `${shown} takes certificates only from ${seen.known.only.join(', ') || 'nobody'}, so its owner could not collect this.`);
+  if (seen?.known === null || seen?.site === null)
+    return (
+      <p className="no">
+        {seen.known === null ? 'The public name service' : 'The Stellar network'} did not answer, so nobody knows yet whether {shown} can be paid.{' '}
+        <button type="button" className="quiet" onClick={onRetry}>
+          Ask again
+        </button>
+      </p>
+    );
+  if (!seen?.known || !seen.site) return <p>Looking it up.</p>;
+  const young = seen.age && Date.now() - seen.age.since.getTime() < 120 * DAY;
+  return (
+    <>
+      {like && !sure ? (
+        <p className="no">
+          <b>This is not {like}.</b> It is {shown}, and it looks much like it.{' '}
+          <button type="button" className="quiet" onClick={onSure}>
+            I do mean {shown}
+          </button>
+        </p>
+      ) : (
+        <p>{claimed ? 'The owner has shown their papers here. Money is theirs at once, and cannot be taken back.' : 'Nobody has collected here yet. The money waits in the account of the website, and you can take it back.'}</p>
+      )}
+      {(seen.age || shown !== name || shown.length > 34) && !(like && !sure) && (
+        <p className={young ? 'no' : 'fine'}>
+          {shown !== name ? `Written ${name} in full. ` : shown.length > 34 && `${shown}. `}
+          {seen.age && (young ? `Careful: ${seen.age.name} was registered only ${ago(seen.age.since)} ago.` : `Registered since ${seen.age.since.getFullYear()}.`)}
+        </p>
+      )}
+      {poor && <p className="no">There is not enough money in this wallet.</p>}
+    </>
+  );
+}
+
+const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+const ago = (d: Date) => {
+  const n = Math.max(1, Math.round((Date.now() - d.getTime()) / DAY));
+  return n === 1 ? 'one day' : `${n} days`;
+};
+
+function From({ id, dollars, onChange }: { id: string | null; dollars: number | null; onChange: () => void }) {
+  return (
+    <div className="from">
+      <b>From</b>
+      <span>
+        {id ? cut(id, 5, 5) : live ? 'no wallet yet' : 'a test wallet, made when you post'}
+        <br />
+        {id && <span className="num">{dollars === null ? 'no dollars yet' : money(dollars)}, </span>}
+        <button type="button" onClick={onChange}>
+          {id ? 'change' : 'use my own'}
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/** The sorting code that machines print on real mail. Here it spells the Stellar account of the website. */
+function Box({ box, claimed }: { box: string; claimed: boolean }) {
   const [said, setSaid] = useState(false);
   const copy = () =>
     void navigator.clipboard.writeText(box).then(() => {
@@ -280,28 +401,50 @@ function Box({ box }: { box: string }) {
         })}
       </svg>
       <span>
-        {said ? 'Copied' : 'Its Stellar address, for any wallet'} <b>{cut(box, 6, 6)}</b>
+        {said ? 'Copied' : 'The website’s own Stellar account'} <b>{cut(box, 6, 6)}</b>
+        {!claimed && (
+          <>
+            <br />
+            Sent there by another app, money cannot come back.
+          </>
+        )}
       </span>
     </button>
   );
 }
 
 function After({ now, p, onBack, onAgain }: { now: Now; p: Posted; onBack: () => void; onAgain: () => void }) {
+  const held = p.number !== null && now.at !== 'returned';
   return (
     <motion.div className="after" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}>
       <p>
-        <b>{money(p.amount)}</b> {clock(p.at)}
+        <b>{money(p.amount)}</b> {clock(p.returned ?? p.at)}
         <br />
         <a href={seeTx(p.back ?? p.tx)} target="_blank" rel="noreferrer">
           See it on Stellar
         </a>
+        {held && (
+          <>
+            {' or '}
+            <Link to={`/letter/${p.name}/${p.number}`}>its own page</Link>
+          </>
+        )}
       </p>
-      <button type="button" className="label is-red" onClick={onAgain}>
-        Write another
-      </button>
-      {p.number !== null && now.at !== 'returned' && (
+      {held ? (
+        <Tell p={p} />
+      ) : (
+        <button type="button" className="label is-red" onClick={onAgain}>
+          Write another
+        </button>
+      )}
+      {held && !p.firm && (
         <button type="button" className="label" onClick={onBack} disabled={now.at === 'returning'}>
           {now.at === 'returning' ? 'One moment' : 'Return to sender'}
+        </button>
+      )}
+      {held && (
+        <button type="button" className="quiet" onClick={onAgain}>
+          Write another
         </button>
       )}
     </motion.div>

@@ -1,0 +1,26 @@
+.wallets {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}
+.wallets button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 18px;
+  border: 2px solid var(--ink);
+  border-radius: 5px;
+  text-align: left;
+}
+.wallets button[aria-current] {
+  background: var(--tissue);
+}
+.wallets b {
+  font: 750 23px/1.1 var(--label);
+}
+@media (hover: hover) {
+  .wallets button:not(:disabled):hover {
+    background: var(--tissue-2);
+  }
+}

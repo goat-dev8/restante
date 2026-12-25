@@ -1,0 +1,112 @@
+.desk {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 24px;
+  width: min(100%, 1120px);
+  min-height: 100svh;
+  margin-inline: auto;
+  padding: calc(var(--edge) + 104px) calc(var(--edge) + var(--pad)) calc(var(--edge) + 60px);
+}
+.desk > *,
+.reg > * {
+  max-width: 100%;
+}
+.desk h1 {
+  max-width: 18ch;
+  font: 820 clamp(40px, 5.4vw, 80px)/0.94 var(--label);
+}
+.desk__lead {
+  max-width: 64ch;
+  font-size: 20px;
+}
+.desk__say {
+  width: 100%;
+}
+.reg {
+  display: grid;
+  justify-items: start;
+  gap: 24px;
+  width: 100%;
+}
+.reg__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 2fr;
+  gap: 18px;
+  width: 100%;
+}
+/* A wire tray for papers */
+.tray {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  width: 100%;
+  padding: clamp(20px, 3vw, 36px);
+  border: 3px solid var(--violet);
+  border-top: 0;
+  background: repeating-linear-gradient(90deg, rgb(74 29 80 / 0.13) 0 3px, transparent 3px 26px), var(--tissue-2);
+}
+.tray.is-over {
+  background-color: var(--sheet);
+}
+.tray .field {
+  width: 100%;
+}
+.answer {
+  position: relative;
+  display: grid;
+  gap: 18px;
+  padding: clamp(24px, 3.4vw, 46px);
+  background: var(--sheet);
+  box-shadow: 0 1px 2px rgb(36 16 38 / 0.18), 0 22px 40px -26px rgb(36 16 38 / 0.45);
+}
+.answer + .answer,
+.desk__say .answer:not(:first-child) {
+  margin-top: 18px;
+}
+.answer > div {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  max-width: 62ch;
+}
+@media (min-width: 701px) {
+  /* Room for the stamp */
+  .answer > div {
+    margin-right: min(34%, 330px);
+  }
+}
+.answer h2 {
+  font: 780 clamp(28px, 3vw, 42px)/1.05 var(--label);
+  overflow-wrap: anywhere;
+}
+.answer > .rubber {
+  position: absolute;
+  right: clamp(16px, 4vw, 54px);
+  top: clamp(16px, 3vw, 40px);
+  font-size: clamp(34px, 4.2vw, 58px);
+  transform: rotate(-9deg);
+  animation: thump 0.2s cubic-bezier(0.3, 0, 1, 0.7);
+}
+.answer.is-good > .rubber {
+  color: var(--moss);
+}
+.answer__sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 18px;
+  font: 820 48px/1 var(--label);
+}
+.answer__sum span {
+  font: 400 19px var(--hand);
+}
+@media (max-width: 700px) {
+  .reg__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .answer > .rubber {
+    position: static;
+    justify-self: start;
+  }
+}

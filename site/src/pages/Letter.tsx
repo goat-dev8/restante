@@ -23,10 +23,10 @@ function Fold({ children, id, className = '' }: { children: ReactNode; id: strin
 }
 
 const STEPS = [
-  ['You write a web address and post the money.', 'An account number in an email can be swapped for another. The web address is the one you know.'],
-  ['A contract on Stellar holds it.', 'It is not in our hands, and you can take it back until the owner calls for it.'],
-  ['The owner shows the certificate of the website.', 'It is the one behind the padlock in your browser, made fresh. Only the person who runs the site can get it.'],
-  ['The contract reads it and hands the money over.', 'It checks the signature of Let’s Encrypt by itself. From then on, money goes straight to the owner.'],
+  ['You write a web address and post the money.', 'Every website has a Stellar account that follows from its name, so there is nothing to ask for first.'],
+  ['It waits in the account of the website.', 'Not with us. Until the owner comes you can take it back, and you can pass on a page that tells them.'],
+  ['The owner shows a fresh certificate of the website.', 'It is of the kind behind the padlock in your browser, and Let’s Encrypt gives it only to somebody who controls the site.'],
+  ['A contract reads the certificate and gives them the account.', 'It checks the signature by itself, with nobody in between. From then on the website can receive, pay and sign.'],
 ];
 
 export function Letter() {
@@ -72,6 +72,17 @@ export function Letter() {
           <b>What it cannot do.</b> It proves who runs a website. It does not prove that the website belongs to the company you have in mind. Take the address from somewhere you trust.
         </p>
       </Fold>
+      <Fold id="why">
+        <h2>Why not just</h2>
+        <dl className="letter__ifs">
+          {WHY.map(([q, a]) => (
+            <div key={q}>
+              <dt>{q}</dt>
+              <dd>{a}</dd>
+            </div>
+          ))}
+        </dl>
+      </Fold>
       <Telegram />
       <footer className="letter__end">
         <p>
@@ -92,10 +103,17 @@ export function Letter() {
 }
 
 const IFS = [
-  ['nobody ever calls for it?', 'Take it back whenever you like. Nobody has to agree.'],
-  ['somebody steals the website?', 'If it has an owner here, a new one waits seven days, and new money is held. The first owner stops it by showing fresh papers.'],
-  ['the address is given up?', 'Papers count for one year. After that, new money is held again until somebody shows new ones.'],
+  ['nobody ever comes for it?', 'Take it back whenever you like, unless you promised to leave it for a while. Nobody has to agree.'],
+  ['somebody breaks into the website?', 'If it has an owner here, the thief waits seven days, and the owner can object once with their wallet, which makes it four weeks. If nobody has collected yet, whoever controls the site first gets the money.'],
+  ['the address is sold?', 'The account goes with it. Papers count for 90 days, and after that new money can be taken back until somebody shows new ones.'],
   ['you disappear?', 'The contracts have no administrator and no off switch. Any wallet can go on using them without this page.'],
+];
+
+const WHY = [
+  ['pay by bank or PayPal?', 'Do, if you have the right account and are sure of it. This is for when you know the website and nothing else, or when an account number has just changed and you want to know who changed it.'],
+  ['put an account in stellar.toml?', 'If the site has done that, use it. It works after the owner has done something, and only for an app that can fetch a page. Here you can pay first, and a contract can check the owner by itself.'],
+  ['send a link by email?', 'Whoever opens a link has the money. A forwarded mail or a stolen mailbox is enough. A certificate needs the website.'],
+  ['trust you?', 'You do not have to. This page has no server, and the contracts have no administrator. The key of a certificate can stay on your own machine.'],
 ];
 
 type Trick = { id: string; say: string; door: string; code: number; mark: string; why: string };
@@ -189,11 +207,11 @@ const counter = await contract.Client.from({
   rpcUrl: '${world.rpc}',
 });
 
-// Where any wallet can pay a website, today
-await counter.address({ name: 'your-supplier.com' });
+// The account of a website. It can be paid today
+const box = (await counter.address({ name: 'your-supplier.com' })).result.unwrap();
 
-// The owner's own account, once they have shown their papers
-await counter.resolve({ name: 'your-supplier.com' });`;
+// Who keeps it, once they have shown their papers
+const keeper = (await counter.resolve({ name: 'your-supplier.com' })).result;`;
 
 /** For people who build wallets. Short, because every word costs. */
 function Telegram() {

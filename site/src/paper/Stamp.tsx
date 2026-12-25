@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
 
-import { money } from '../lib/world';
+import { live, money } from '../lib/world';
 import './stamp.css';
 
 export const VALUES = [1, 5, 20] as const;
-const INKS: Record<number, string> = { 1: '#0b5f51', 5: '#c9330f', 20: '#4a1d50' };
+/** Green for small change, red for a letter, violet for what you would send by registered mail. */
+const inkOf = (value: number) => (value < 5 ? '#0b5f51' : value < 20 ? '#c9330f' : '#4a1d50');
 
 /** A small, steady source of numbers from a name, so that every web address gets its own engraving. */
 function dice(seed: string) {
@@ -61,7 +62,8 @@ const TEETH = (() => {
 /** A postage stamp. Its price is the amount, and its engraving is worked out from the web address. */
 export function Stamp({ value, seed, className = '' }: { value: number; seed: string; className?: string }) {
   const lines = useMemo(() => engraving(seed || 'restante'), [seed]);
-  const ink = INKS[value] ?? INKS[5]!;
+  const price = value ? money(value) : 'Other';
+  const ink = value ? inkOf(value) : '#5b4a5e';
   return (
     <span className={`stamp ${className}`} style={{ '--stamp': ink } as React.CSSProperties}>
       <svg viewBox="0 0 120 148" aria-hidden>
@@ -72,13 +74,16 @@ export function Stamp({ value, seed, className = '' }: { value: number; seed: st
             <path key={i} d={d} />
           ))}
         </g>
-        <circle cx="60" cy="66" r="25" fill="var(--stamp)" />
-        <circle cx="60" cy="66" r="25" fill="none" stroke="var(--sheet)" strokeWidth="1" />
-        <text x="60" y="78" className="stamp__price" fontSize={value > 9 ? 31 : 36}>
-          {money(value)}
+        {price.length < 5 ? (
+          <circle cx="60" cy="66" r="25" fill="var(--stamp)" stroke="var(--sheet)" />
+        ) : (
+          <rect x="13" y="49" width="94" height="34" rx="4" fill="var(--stamp)" stroke="var(--sheet)" />
+        )}
+        <text x="60" y="78" className="stamp__price" fontSize={Math.min(36, 104 / (price.length * 0.46))}>
+          {price}
         </text>
         <text x="60" y="133" className="stamp__line">
-          TEST DOLLARS
+          {live ? 'DOLLARS' : 'TEST DOLLARS'}
         </text>
       </svg>
     </span>

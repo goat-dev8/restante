@@ -63,6 +63,13 @@
   background: var(--sheet);
   font-size: 16px;
 }
+.cell__do {
+  display: flex;
+  gap: 16px;
+}
+.cell__tag {
+  flex-wrap: wrap;
+}
 .cell__tag button,
 .cell__tag a {
   display: grid;

@@ -7,21 +7,32 @@ export const server = new rpc.Server(world.rpc);
 const NOBODY = StrKey.encodeEd25519PublicKey(new Uint8Array(32) as never);
 
 /** Every contract numbers its refusals from one, so the number alone does not say what it means. */
-type Desk = 'counter' | 'invoice' | 'box' | 'dollar';
+type Desk = 'counter' | 'clerk' | 'invoice' | 'box' | 'dollar';
 const REASONS: Record<Desk, Record<number, string>> = {
   counter: {
-  1: 'This is not a web address that the counter accepts.',
-  2: 'The amount must be more than zero.',
-  3: 'The note is too long. There is room for 80 letters.',
-  4: 'The certificate was refused. It must come from Let’s Encrypt and be for this one address.',
-  5: 'This certificate belongs to another website.',
-  6: 'This certificate was not made just now.',
-  7: 'Nobody has claimed this address yet.',
-  8: 'The owner of this address is changing. Money is held until that is settled.',
-  9: 'This money is not here any more.',
-  10: 'The owner has claimed the address, so this money is theirs now.',
-  11: 'It is too early for that.',
-  12: 'A promise can last a year at most.',
+    1: 'This is not a web address that the counter accepts.',
+    2: 'The amount must be more than zero.',
+    3: 'The note is too long. There is room for 80 letters.',
+    4: 'The certificate cannot be read, or its signature is wrong.',
+    5: 'This certificate belongs to another website.',
+    6: 'This certificate was not made just now, or it lives too long.',
+    7: 'Nobody runs this website here now.',
+    8: 'The owner of this website is changing. Wait until that is settled.',
+    9: 'Nobody has asked for a change of owner.',
+    10: 'The waiting time is not over yet.',
+    11: 'A promise can last a year at most.',
+    12: 'This certificate was signed by an authority that is new here.',
+    13: 'This certificate, or a newer one, was shown before. Each works once.',
+    14: 'This token did not arrive in full.',
+    15: 'A website cannot be kept by its own account.',
+  },
+  clerk: {
+    1: 'The certificate cannot be read.',
+    2: 'The authority that signed this is not known here.',
+    3: 'The signature on the certificate is wrong.',
+    4: 'The certificate is not valid now.',
+    5: 'This is not the certificate of an authority.',
+    6: 'The certificate is not for this website.',
   },
   invoice: {
     1: 'Nobody runs this website here yet. Collect it first.',
@@ -34,14 +45,17 @@ const REASONS: Record<Desk, Record<number, string>> = {
     8: 'Too many websites claim this file.',
   },
   box: {
-    1: 'Nobody can use this account now. The website is unclaimed, or its owner is changing.',
+    1: 'Nobody can use this account now. The website is unclaimed, its owner is changing, or the last proof is too old.',
     2: 'Only the one who runs the website can use its account.',
+    3: 'This letter is not here any more.',
+    4: 'The owner has shown their papers, so this money is theirs now.',
+    5: 'You promised to leave this letter for longer.',
   },
   dollar: {
-    8: 'There is not enough money in this wallet.',
-    10: 'There is not enough money in this wallet.',
+    8: 'There is not enough money for that.',
+    10: 'There is not enough money for that.',
     11: 'This account may not hold these dollars.',
-    13: 'This account cannot hold these dollars yet. It needs a trustline for USDC.',
+    13: 'That account cannot hold these dollars yet. It needs a trustline for USDC first.',
   },
 };
 
@@ -54,14 +68,24 @@ export class No extends Error {
 
 export const codeOf = (e: unknown) => (e instanceof No ? e.code : Number(/Error\(Contract, #(\d+)\)/.exec(String((e as Error)?.message ?? e))?.[1] ?? 0));
 
-/** `desk` is the contract that was asked. */
+/** The network reports a refusal with the contract that refused, and that need not be the one that was asked. */
+function deskOf(text: string): Desk | null {
+  const at = /contract:(C[A-Z2-7]{55})[^\n]*?(?:failing with contract error|error, Error\(Contract)/.exec(text)?.[1];
+  const known: [string, Desk][] = [
+    [world.dollar, 'dollar'],
+    [world.counter, 'counter'],
+    [world.clerk, 'clerk'],
+    [world.invoice, 'invoice'],
+  ];
+  return known.find(([id]) => id === at)?.[1] ?? null;
+}
+
+/** `desk` is the contract that was asked, for reports that do not name one. */
 export function inWords(e: unknown, desk: Desk = 'counter'): string {
-  if (e instanceof No) return e.message;
+  if (e instanceof No || e instanceof Unsure) return e.message;
   const text = String((e as Error)?.message ?? e);
   if (/balance is not sufficient|resulting balance/i.test(text)) return 'There is not enough money in this wallet.';
-  // A refusal inside the dollar contract carries that contract's name in the network's report.
-  const inner = text.includes(world.dollar) && /contract:C[A-Z2-7]{55}[^\n]*"failing with contract error"|balance|trustline/i.test(text);
-  const reason = REASONS[inner && desk !== 'dollar' && !REASONS[desk][codeOf(e)] ? 'dollar' : desk][codeOf(e)];
+  const reason = REASONS[deskOf(text) ?? desk][codeOf(e)];
   if (reason) return reason;
   if (/fetch|network|timed? ?out|429|50\d/i.test(text)) return 'The Stellar test network did not answer. Nothing has moved. Please try again.';
   return 'The network refused this. Nothing has moved.';
@@ -73,6 +97,7 @@ export const val = {
   count: (n: number) => nativeToScVal(n, { type: 'u32' }),
   /** A moment, from milliseconds to the seconds of the network. */
   time: (ms: number) => nativeToScVal(BigInt(Math.floor(ms / 1000)), { type: 'u64' }),
+  /** An account, a contract, or an account with a number at an exchange, which starts with M. */
   who: (a: string) => new Address(a).toScVal(),
   bytes: (b: Uint8Array) => nativeToScVal(b, { type: 'bytes' }),
   list: (l: xdr.ScVal[]) => xdr.ScVal.scvVec(l),
@@ -90,18 +115,78 @@ export async function ask<T>(contract: string, fn: string, ...args: xdr.ScVal[])
   return scValToNative(r.result!.retval) as T;
 }
 
-/** Sends a call and waits until it is written down. */
-export async function act<T>(who: Signer, contract: string, fn: string, ...args: xdr.ScVal[]): Promise<{ tx: string; value: T }> {
-  const t = await server.prepareTransaction(call(await server.getAccount(who.id), contract, fn, args));
-  return submit<T>(who, t as Transaction);
+/** Whether a contract has been put at this address already. */
+export async function exists(contract: string): Promise<boolean> {
+  try {
+    await server.getContractData(contract, xdr.ScVal.scvLedgerKeyContractInstance());
+    return true;
+  } catch (e) {
+    if ((e as { code?: number }).code === 404) return false;
+    throw e;
+  }
 }
 
-export async function submit<T>(who: Signer, t: Transaction): Promise<{ tx: string; value: T }> {
-  const sent = await server.sendTransaction(await who.sign(t));
-  if (sent.status === 'ERROR') throw new No('The network refused this. Nothing has moved.');
-  const done = await server.pollTransaction(sent.hash, { attempts: 40, sleepStrategy: () => 700 });
-  if (done.status !== rpc.Api.GetTransactionStatus.SUCCESS) throw new No('The network refused this. Nothing has moved.');
-  return { tx: sent.hash, value: (done.returnValue ? scValToNative(done.returnValue) : null) as T };
+/** Sent, and then the line went dead. It may have arrived, so nobody may be told to try again. */
+export class Unsure extends Error {
+  constructor(readonly tx: string) {
+    super('It was sent, but the network has not said yet whether it arrived. Do not send it again. Look under Sent in a minute.');
+  }
+}
+
+/** Sends a call and waits until it is written down. */
+export async function act<T>(who: Signer, contract: string, fn: string, ...args: xdr.ScVal[]): Promise<{ tx: string; value: T }> {
+  return actAndTell<T>(who, undefined, contract, fn, ...args);
+}
+
+/** The same. `told` hears the number of the transaction before it is sent, so that it can be found again whatever happens. */
+export async function actAndTell<T>(who: Signer, told: ((tx: string) => void) | undefined, contract: string, fn: string, ...args: xdr.ScVal[]): Promise<{ tx: string; value: T }> {
+  const t = await server.prepareTransaction(call(await server.getAccount(who.id), contract, fn, args));
+  return submit<T>(who, t as Transaction, told);
+}
+
+export async function submit<T>(who: Signer, t: Transaction, told?: (tx: string) => void): Promise<{ tx: string; value: T }> {
+  const signed = await who.sign(t);
+  const tx = hexOf(signed.hash());
+  told?.(tx);
+  let sent: Awaited<ReturnType<typeof server.sendTransaction>>;
+  try {
+    sent = await server.sendTransaction(signed);
+  } catch {
+    throw new Unsure(tx);
+  }
+  if (sent.status === 'ERROR' || sent.status === 'TRY_AGAIN_LATER') throw new No('The network did not take this. Nothing has moved. Please try again.');
+  for (let i = 0; i < 45; i++) {
+    await new Promise((r) => setTimeout(r, 700));
+    const now = await whatBecameOf<T>(tx).catch(() => null);
+    if (now?.state === 'done') return { tx, value: now.value };
+    if (now?.state === 'failed') throw new No('The network refused this. Nothing has moved.');
+  }
+  throw new Unsure(tx);
+}
+
+const hexOf = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+
+/** What the network knows about a transaction. It remembers for about a week. */
+export async function whatBecameOf<T>(tx: string): Promise<{ state: 'done'; value: T } | { state: 'failed' | 'waiting' }> {
+  const r = await server.getTransaction(tx);
+  if (r.status === rpc.Api.GetTransactionStatus.SUCCESS) return { state: 'done', value: (r.returnValue ? scValToNative(r.returnValue) : null) as T };
+  return { state: r.status === rpc.Api.GetTransactionStatus.FAILED ? 'failed' : 'waiting' };
+}
+
+/**
+ * The text that the certificate's key signs to make somebody the keeper of a website. It is put together here and never
+ * taken from the network: a dishonest server could hand us the same text with its own account in it.
+ */
+export function claimText(name: string, keeper: string, print: Uint8Array): Uint8Array {
+  const parts = [
+    new TextEncoder().encode('restante claim v2\n'),
+    hash(new TextEncoder().encode(world.network) as never),
+    ...[val.who(world.counter), val.text(name), val.who(keeper)].map((v) => v.toXDR()),
+    print,
+  ];
+  const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  parts.reduce((at, p) => (all.set(p, at), at + p.length), 0);
+  return all;
 }
 
 /** The Stellar address of a web address, worked out from the name alone. The contract's `address` says the same. */

@@ -1,0 +1,292 @@
+import { AnimatePresence, motion } from 'framer-motion';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
+
+import { ageOf, type Age } from '../lib/age';
+import type { Bill } from '../lib/bills';
+import { asAddress } from '../lib/names';
+import { cut, live, money, seeTx } from '../lib/world';
+import { Typed } from '../paper/Typed';
+import { usePurse } from '../purse';
+import { Wallets } from './Wallets';
+import './invoice.css';
+
+const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+type File_ = { name: string; print: Uint8Array };
+
+/** The desk for invoices: ask whether one is real, or register your own. */
+export default function Invoice() {
+  const [params, setParams] = useSearchParams();
+  const mine = params.get('do') === 'register';
+  useEffect(() => {
+    document.title = 'Invoice | Restante';
+  }, []);
+  return (
+    <main className="desk">
+      <div className="two" role="tablist" aria-label="What do you want to do">
+        <button type="button" role="tab" aria-selected={!mine} onClick={() => setParams({})}>
+          I got an invoice
+        </button>
+        <button type="button" role="tab" aria-selected={mine} onClick={() => setParams({ do: 'register' })}>
+          I am sending one
+        </button>
+      </div>
+      {mine ? <Register /> : <Check />}
+    </main>
+  );
+}
+
+function Drop({ onFile, title, children }: { onFile: (f: File_) => void; title: string; children?: ReactNode }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  const take = async (f?: File) => f && onFile({ name: f.name, print: await (await import('../lib/bills')).printOf(f) });
+  return (
+    <div
+      className={`tray ${over ? 'is-over' : ''}`}
+      onDragOver={(e) => (e.preventDefault(), setOver(true))}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => (e.preventDefault(), setOver(false), void take(e.dataTransfer.files[0]))}
+    >
+      <button type="button" className="label is-red" onClick={() => input.current?.click()}>
+        {title}
+      </button>
+      <p>or drop it here. The file stays in your browser. Only its fingerprint is compared.</p>
+      {children}
+      <input ref={input} type="file" hidden onChange={(e) => (void take(e.target.files?.[0]), (e.target.value = ''))} />
+    </div>
+  );
+}
+
+const SAMPLES: [string, string][] = [
+  ['invoice-1042.pdf', 'the real one'],
+  ['invoice-1042-changed.pdf', 'the same with another account number'],
+  ['invoice-1041.pdf', 'one that is paid already'],
+];
+
+/** The payer's side. One question, one answer, and a stamp. */
+function Check() {
+  const [file, setFile] = useState<File_ | null>(null);
+  const [found, setFound] = useState<Bill[] | null>(null);
+  const [why, setWhy] = useState('');
+  const ask = async (f: File_) => {
+    setFile(f);
+    setFound(null);
+    setWhy('');
+    try {
+      setFound(await (await import('../lib/bills')).whoSent(f.print));
+    } catch (e) {
+      setWhy((await import('../lib/stellar')).inWords(e, 'invoice'));
+    }
+  };
+  const sample = async (n: string) => {
+    const b = await (await fetch(`/samples/${n}`)).blob();
+    await ask({ name: n, print: await (await import('../lib/bills')).printOf(b) });
+  };
+  return (
+    <>
+      <h1>Did they really send this?</h1>
+      <p className="desk__lead">An invoice in an email can be changed on its way: one new account number, and the money is gone. Show the file here. If the website registered it, you will see which one, and you can pay it without typing any account number at all.</p>
+      <Drop title="Choose the invoice" onFile={(f) => void ask(f)}>
+        <p>
+          Nothing at hand? Try{' '}
+          {SAMPLES.map(([n, say], i) => (
+            <span key={n}>
+              {i > 0 && ' or '}
+              <button type="button" className="quiet" onClick={() => void sample(n)}>
+                {say}
+              </button>
+            </span>
+          ))}
+          .
+        </p>
+      </Drop>
+      <div className="desk__say" role="status">
+        <AnimatePresence mode="wait">
+          {file && (
+            <motion.div key={file.name + (found ? found.length : '')} initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}>
+              {!found && !why && <p>Asking about {file.name}</p>}
+              {why && <p className="no">{why}</p>}
+              {found?.length === 0 && (
+                <div className="answer is-bad">
+                  <span className="rubber">Never sent</span>
+                  <div>
+                    <h2>No website has registered this file</h2>
+                    <p>
+                      Either the sender does not use this, or the file was changed after it was sent. Do not pay the account number in it before you have called them, on a number you already had.
+                    </p>
+                  </div>
+                </div>
+              )}
+              {found?.map((b) => (
+                <Answer key={b.site} b={b} file={file} again={() => void ask(file)} />
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </>
+  );
+}
+
+function Answer({ b, file, again }: { b: Bill; file: File_; again: () => void }) {
+  const purse = usePurse();
+  const [age, setAge] = useState<Age | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [tx, setTx] = useState('');
+  const [why, setWhy] = useState('');
+  const [wallets, setWallets] = useState(false);
+  useEffect(() => void ageOf(b.site).then(setAge, () => {}), [b.site]);
+  const short = b.amount > (purse.dollars ?? (live ? Infinity : 115));
+  const pay = async () => {
+    if (live && !purse.id) return setWallets(true);
+    setBusy(true);
+    setWhy('');
+    try {
+      const { payBill } = await import('../lib/bills');
+      setTx((await payBill(await purse.open(b.amount), b.site, file.print)).tx);
+      purse.look();
+      again();
+    } catch (e) {
+      setWhy((await import('../lib/stellar')).inWords(e, 'invoice'));
+    }
+    setBusy(false);
+  };
+  return (
+    <div className={`answer ${b.state === 'withdrawn' ? 'is-bad' : 'is-good'}`}>
+      <span className="rubber">{b.state === 'paid' ? 'Paid' : b.state === 'withdrawn' ? 'Withdrawn' : 'Real'}</span>
+      <div>
+        <h2>
+          <b>{b.site}</b> sent this
+        </h2>
+        <p className="answer__sum">
+          {b.dollars ? money(b.amount) : `${b.amount} of another token`}
+          {b.note && <span>{b.note}</span>}
+        </p>
+        <p>
+          Registered {day(b.at)}
+          {b.due > 0 && `, due ${day(b.due)}`}.{age && ` ${age.name} has existed since ${age.since.getFullYear()}.`}
+        </p>
+        {b.state === 'open' && (
+          <p>
+            <b>Is {b.site} the company you know?</b> Then pay it. The money goes to whoever runs that website, and to nobody else.
+          </p>
+        )}
+        {b.state === 'paid' && (
+          <p>
+            Paid by {cut(b.by!, 5, 5)} on {day(b.when!)}. {tx && <a href={seeTx(tx)}>See it on Stellar</a>}
+          </p>
+        )}
+        {b.state === 'withdrawn' && <p>The website took it back on {day(b.when!)}. Do not pay it.</p>}
+        {b.state === 'open' && b.dollars && (
+          <button type="button" className="label is-red" onClick={() => void pay()} disabled={busy || short}>
+            {busy ? 'Paying' : `Pay ${b.site} ${money(b.amount)}`}
+          </button>
+        )}
+        {b.state === 'open' && short && (
+          <p>
+            There {purse.kind === 'test' || !purse.id ? 'is about $115 in a test wallet' : `is ${money(purse.dollars ?? 0)} in this wallet`}, so this one cannot be paid from it.
+          </p>
+        )}
+        {why && <p className="no">{why}</p>}
+      </div>
+      {wallets && <Wallets onClose={() => setWallets(false)} />}
+    </div>
+  );
+}
+
+/** The sender's side: a fingerprint under the name of the website. */
+function Register() {
+  const purse = usePurse();
+  const [params] = useSearchParams();
+  const [file, setFile] = useState<File_ | null>(null);
+  const [typed, setTyped] = useState(params.get('for') ?? '');
+  const [amount, setAmount] = useState('');
+  const [note, setNote] = useState('');
+  const [due, setDue] = useState(() => new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10));
+  const [state, setState] = useState<{ busy?: boolean; why?: string; tx?: string }>({});
+  const [keeper, setKeeper] = useState<{ name: string; account: string | null } | null>(null);
+  const site = asAddress(typed);
+  useEffect(() => {
+    setKeeper(null);
+    if (!site) return;
+    const wait = setTimeout(() => void import('../lib/post').then((m) => m.lookAt(site)).then((s) => setKeeper({ name: site, account: s.keeper }), () => {}), 320);
+    return () => clearTimeout(wait);
+  }, [site]);
+  const own = !!keeper && keeper.name === site && !!purse.id && keeper.account === purse.id;
+  const send = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!file) return;
+    setState({ busy: true });
+    try {
+      const { issue } = await import('../lib/bills');
+      setState({ tx: (await issue(await purse.open(), site, file.print, Number(amount), Date.parse(`${due}T23:59:59Z`), note.trim())).tx });
+    } catch (err) {
+      setState({ why: (await import('../lib/stellar')).inWords(err, 'invoice') });
+    }
+  };
+  if (state.tx)
+    return (
+      <>
+        <h1>Now it can be checked</h1>
+        <p className="desk__lead">
+          Send {file!.name} the way you always do, and tell them to show it at <b>{location.host}/invoice</b> before they pay. Send exactly this file: saving it again makes another one.
+        </p>
+        <p>
+          <a href={seeTx(state.tx)} target="_blank" rel="noreferrer">
+            See it on Stellar
+          </a>
+        </p>
+        <button type="button" className="label" onClick={() => (setState({}), setFile(null), setAmount(''), setNote(''))}>
+          Register another
+        </button>
+      </>
+    );
+  return (
+    <form onSubmit={(e) => void send(e)} className="reg">
+      <h1>Let them check that it is yours</h1>
+      <p className="desk__lead">Register the finished file before you send it. Its fingerprint goes under the name of your website, and only you can put it there.</p>
+      <div className="line">
+        <p>My website</p>
+        <Typed label="Your web address" value={typed} onValue={setTyped} sizes={[44, 18]} ghost="your-company.com" inputMode="url" />
+      </div>
+      {site && keeper && !own && (
+        <p className="no">
+          {keeper.account
+            ? purse.id
+              ? `${site} belongs to ${cut(keeper.account, 5, 5)} here. Use that wallet to register an invoice.`
+              : `${site} is known here. Connect the wallet it belongs to.`
+            : `Nobody runs ${site} here yet. Collect it first, then come back.`}
+        </p>
+      )}
+      <Drop title={file ? 'Choose another file' : 'Choose the invoice'} onFile={setFile}>
+        {file && (
+          <p>
+            <b>{file.name}</b>
+          </p>
+        )}
+      </Drop>
+      <div className="reg__row">
+        <label className="field">
+          <span>Amount in dollars</span>
+          <input required inputMode="decimal" pattern="\d{1,9}(\.\d{1,2})?" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="2400.00" />
+        </label>
+        <label className="field">
+          <span>Due</span>
+          <input required type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+        </label>
+        <label className="field">
+          <span>Note, public</span>
+          <input value={note} maxLength={80} onChange={(e) => setNote(e.target.value)} placeholder="Invoice 1042" />
+        </label>
+      </div>
+      {state.why && (
+        <p className="no" role="alert">
+          {state.why}
+        </p>
+      )}
+      <button className="label is-red" type="submit" disabled={!own || !file || !amount || state.busy}>
+        {state.busy ? 'Registering' : 'Register it'}
+      </button>
+    </form>
+  );
+}

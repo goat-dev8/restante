@@ -1,0 +1,38 @@
+.over {
+  width: min(560px, calc(100vw - 2 * var(--edge) - 16px));
+  max-height: calc(100svh - 2 * var(--edge) - 30px);
+  padding: 0;
+  border: 0;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: 0 30px 80px -20px rgb(36 16 38 / 0.7);
+}
+.over::backdrop {
+  background: rgb(29 11 31 / 0.62);
+}
+.over[open] {
+  animation: lay 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes lay {
+  from {
+    transform: translateY(26px) rotate(1.4deg);
+    opacity: 0;
+  }
+}
+.over__in {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  padding: clamp(24px, 4vw, 40px);
+}
+.over h2 {
+  font: 820 clamp(30px, 3.4vw, 42px)/1 var(--label);
+}
+.over .quiet {
+  justify-self: end;
+}
+@media (prefers-reduced-motion: reduce) {
+  .over[open] {
+    animation: none;
+  }
+}

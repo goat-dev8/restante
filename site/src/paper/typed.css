@@ -8,6 +8,8 @@
   letter-spacing: 0;
   white-space: pre;
   cursor: text;
+  overflow: clip;
+  overflow-clip-margin: 6px;
 }
 .typed input {
   position: relative;
@@ -22,7 +24,7 @@
   line-height: inherit;
   /* The struck letters are drawn below. The field keeps the caret, the selection and the keyboard. */
   color: transparent;
-  caret-color: var(--red);
+  caret-color: var(--violet);
 }
 .typed input::selection {
   background: rgb(226 64 27 / 0.28);

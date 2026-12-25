@@ -33,20 +33,6 @@
   font: 820 clamp(34px, 3.5vw, 54px)/0.98 var(--label);
   overflow-wrap: anywhere;
 }
-.line {
-  width: 100%;
-  border-bottom: 2px solid var(--ink);
-}
-.line:focus-within {
-  border-color: var(--red);
-  box-shadow: 0 2px 0 var(--red);
-}
-.line p {
-  font: 650 21px var(--label);
-}
-.line .typed {
-  filter: url(#type);
-}
 .slip__sum {
   font-size: 21px;
 }
@@ -65,24 +51,6 @@
 .slip details[open] > *:not(summary) {
   margin-top: 14px;
 }
-.field span {
-  display: block;
-  margin-bottom: 6px;
-  font-weight: 600;
-}
-.field input {
-  width: 100%;
-  min-height: 50px;
-  padding: 0 14px;
-  border: 1.5px solid #8b7a8d;
-  border-radius: 5px;
-  background: #fff;
-  font: 400 16px var(--hand);
-}
-.field input::placeholder {
-  color: var(--ink-2);
-  opacity: 1;
-}
 .tick {
   display: flex;
   align-items: flex-start;
@@ -96,20 +64,6 @@
   height: 26px;
   margin: 1px 0 0;
   accent-color: var(--red-ink);
-}
-.two {
-  display: flex;
-  gap: 26px;
-}
-.two button {
-  min-height: 44px;
-  border-bottom: 3px solid transparent;
-  color: var(--ink-2);
-  font: 700 22px var(--label);
-}
-.two button[aria-selected='true'] {
-  border-color: var(--red);
-  color: var(--ink);
 }
 .copy {
   display: grid;
@@ -152,13 +106,6 @@
   align-items: center;
   gap: 22px;
   margin-top: 4px;
-}
-.quiet {
-  min-height: 44px;
-  text-decoration: underline;
-  text-decoration-color: var(--rule);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
 }
 .stages {
   display: grid;
@@ -249,4 +196,55 @@
   .copy span {
     grid-column: 1 / -1;
   }
+}
+
+/* The way for people with a server of their own */
+.server {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  width: 100%;
+  margin-top: 14px;
+}
+
+/* The account of a website */
+.own {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  width: 100%;
+  padding-top: 20px;
+  border-top: 2px solid var(--ink);
+}
+.own h2 {
+  font: 780 30px/1.05 var(--label);
+  overflow-wrap: anywhere;
+}
+.own__sum {
+  margin-right: 10px;
+  font: 820 40px/1 var(--label);
+}
+.own__pay {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px auto;
+  align-items: end;
+  gap: 12px;
+  width: 100%;
+}
+.own__code {
+  margin: 12px 0;
+  padding: 14px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  background: var(--tissue);
+  font: 400 15px/1.5 var(--hand);
+}
+@media (max-width: 560px) {
+  .own__pay {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.own__letters li {
+  padding: 6px 0;
+  overflow-wrap: anywhere;
 }

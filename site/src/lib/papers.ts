@@ -1,7 +1,7 @@
 import { bytesOf, inside, numberOf, part } from './der';
 
 /** What a website's certificate says, read out for people. The contract reads the same bytes by itself. */
-export type Papers = { name: string; names: number; issuer: string; from: Date; until: Date; serial: string };
+export type Papers = { name: string; names: number; all: string[]; issuer: string; from: Date; until: Date; serial: string };
 
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 
@@ -28,7 +28,7 @@ export function readPapers(cert: Uint8Array): Papers {
     for (const n of inside(cert, rest.at(-1)!.at)) if (n.tag === 0x82) names.push(text(cert.subarray(n.at, n.to)));
   }
   const serial = Array.from(cert.subarray(fields[1]!.at, fields[1]!.to), (x) => x.toString(16).padStart(2, '0')).join('');
-  return { name: names[0] ?? '', names: names.length, issuer: `${issuer[1] ?? ''} ${issuer.at(-1) ?? ''}`.trim(), from, until, serial };
+  return { name: names[0] ?? '', names: names.length, all: names, issuer: `${issuer[1] ?? ''} ${issuer.at(-1) ?? ''}`.trim(), from, until, serial };
 }
 
 /** Order of the P-384 curve. */

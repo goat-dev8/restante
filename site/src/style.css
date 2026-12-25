@@ -193,6 +193,61 @@ svg {
   font-weight: 600;
 }
 
+/* Forms */
+.line {
+  width: 100%;
+  border-bottom: 2px solid var(--ink);
+}
+.line:focus-within {
+  border-color: var(--violet);
+  box-shadow: 0 2px 0 var(--violet);
+}
+.line p {
+  font: 650 21px var(--label);
+}
+.line .typed {
+  filter: url(#type);
+}
+.field span {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.field input {
+  width: 100%;
+  min-height: 50px;
+  padding: 0 14px;
+  border: 1.5px solid #8b7a8d;
+  border-radius: 5px;
+  background: #fff;
+  font: 400 16px var(--hand);
+}
+.field input::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+.two {
+  display: flex;
+  gap: 26px;
+}
+.two button {
+  min-height: 44px;
+  border-bottom: 3px solid transparent;
+  color: var(--ink-2);
+  font: 700 22px var(--label);
+}
+.two button[aria-selected='true'] {
+  border-color: var(--red);
+  color: var(--ink);
+}
+.quiet {
+  min-height: 44px;
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
 /* Rubber stamps: uneven ink, never quite straight. */
 .rubber {
   display: inline-block;
@@ -223,7 +278,16 @@ svg {
     gap: 0;
   }
   .ways a {
-    padding: 0 10px;
-    font-size: 20px;
+    padding: 0 7px;
+    font-size: 19px;
   }
+  .brand {
+    font-size: 23px;
+  }
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
 }

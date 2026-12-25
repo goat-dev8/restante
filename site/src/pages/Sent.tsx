@@ -1,44 +1,61 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { cameBack, posted, type Posted } from '../lib/drawer';
+import { keep, posted, type Posted } from '../lib/drawer';
 import { clock, seeTx } from '../lib/world';
 import { Small } from '../paper/Small';
 import { usePurse } from '../purse';
 import './sent.css';
+import { Tell } from './Tell';
 
-/** The cabinet behind the counter, with the letters this browser has posted. What it says is read from the network. */
+type State = 'On its way' | 'Held' | 'Collected' | 'Delivered' | 'Returned';
+const key = (p: Posted) => `${p.tx}/${p.name}/${p.index ?? 0}`;
+
+/** The cabinet behind the counter, with the letters of this wallet. What it says is read from the network. */
 export default function Sent() {
   const [list, setList] = useState(posted);
-  const [held, setHeld] = useState<Record<string, number[]> | null>(null);
+  const [states, setStates] = useState<Record<string, State>>({});
   const [busy, setBusy] = useState('');
   const [why, setWhy] = useState('');
   const purse = usePurse();
+  const { id } = purse;
   const look = useCallback(async () => {
-    const names = [...new Set(posted().filter((p) => p.number !== null && !p.back).map((p) => p.name))];
-    const { heldFor } = await import('../lib/post');
-    setHeld(Object.fromEntries(await Promise.all(names.map(async (n) => [n, (await heldFor(n)).map((l) => l.number)] as const))));
-  }, []);
+    const [{ clearUp, fromNetwork }, { letterTo }] = await Promise.all([import('../lib/mine'), import('../lib/post')]);
+    await clearUp();
+    const own = posted();
+    // Letters that this wallet has sent from another browser are only on the network.
+    const more = id ? await fromNetwork(id).catch(() => []) : [];
+    const all = [...own, ...more.filter((m) => !own.some((p) => p.tx === m.tx && p.name === m.name))].sort((a, b) => b.at - a.at);
+    setList(all);
+    // Every letter is asked for by its own number, so nothing that others send can hide it.
+    const found = await Promise.all(
+      all.map(async (p): Promise<[string, State]> => {
+        if (p.open) return [key(p), 'On its way'];
+        if (p.back) return [key(p), 'Returned'];
+        if (p.number === null) return [key(p), 'Delivered'];
+        const l = await letterTo(p.name, p.number);
+        return [key(p), !l ? 'Returned' : l.theirs ? 'Collected' : 'Held'];
+      }),
+    );
+    setStates(Object.fromEntries(found));
+  }, [id]);
   useEffect(() => {
     document.title = 'Sent | Restante';
     look().catch(async (e: unknown) => setWhy((await import('../lib/stellar')).inWords(e)));
   }, [look]);
   const back = async (p: Posted) => {
-    setBusy(p.tx);
+    setBusy(key(p));
     setWhy('');
     try {
       const { recall } = await import('../lib/post');
-      cameBack(p.tx, (await recall(await purse.open(), p.name, p.number!)).tx);
-      setList(posted());
+      keep({ ...p, back: (await recall(await purse.open(), p.name, p.number!)).tx, returned: Date.now() });
       purse.look();
     } catch (e) {
-      setWhy((await import('../lib/stellar')).inWords(e));
-      void look().catch(() => {});
+      setWhy((await import('../lib/stellar')).inWords(e, 'box'));
     }
+    await look().catch(() => {});
     setBusy('');
   };
-  const state = (p: Posted) => (p.back ? 'Returned' : p.number === null ? 'Delivered' : !held ? '' : held[p.name]?.includes(p.number) ? 'Held' : 'Collected');
-  const empty = Math.max(0, 8 - list.length);
   return (
     <main className="cabinet">
       <div className="cabinet__top">
@@ -54,34 +71,41 @@ export default function Sent() {
           </p>
         )}
       </div>
-      <ul className="cabinet__holes">
-        {list.map((p) => (
-          <li key={p.tx} className="cell">
-            <div className="cell__in">
-              <Small name={p.name} amount={p.amount} note={p.note} mark={state(p) === 'Held' ? '' : state(p)} />
-            </div>
-            <div className="cell__tag">
-              <span>
-                <b>{state(p) || 'Looking'}</b> {clock(p.at)}
-              </span>
-              {state(p) === 'Held' ? (
-                <button type="button" onClick={() => void back(p)} disabled={!!busy}>
-                  {busy === p.tx ? 'One moment' : 'Take back'}
-                </button>
-              ) : (
-                <a href={seeTx(p.back ?? p.tx)} target="_blank" rel="noreferrer">
-                  On Stellar
-                </a>
-              )}
-            </div>
-          </li>
-        ))}
-        {Array.from({ length: empty }, (_, i) => (
-          <li key={i} className="cell is-empty" aria-hidden>
-            <div className="cell__in" />
-          </li>
-        ))}
-      </ul>
+      {list.length > 0 && (
+        <ul className="cabinet__holes">
+          {list.map((p) => {
+            const state = states[key(p)];
+            const held = state === 'Held';
+            return (
+              <li key={key(p)} className="cell">
+                <div className="cell__in">
+                  <Small name={p.name} amount={p.amount} note={p.note} mark={!state || held ? '' : state} />
+                </div>
+                <div className="cell__tag">
+                  <span>
+                    <b>{state ?? 'Looking'}</b> {clock(p.returned ?? p.at)}
+                    {held && p.firm! > Date.now() && <>, promised until {clock(p.firm!)}</>}
+                  </span>
+                  <span className="cell__do">
+                    {held && <Tell p={p} small />}
+                    {held && !(p.firm! > Date.now()) ? (
+                      <button type="button" onClick={() => void back(p)} disabled={!!busy}>
+                        {busy === key(p) ? 'One moment' : 'Take back'}
+                      </button>
+                    ) : (
+                      !held && (
+                        <a href={seeTx(p.back ?? p.tx)} target="_blank" rel="noreferrer">
+                          On Stellar
+                        </a>
+                      )
+                    )}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </main>
   );
 }

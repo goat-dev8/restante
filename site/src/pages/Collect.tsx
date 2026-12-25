@@ -1,25 +1,28 @@
 import { motion } from 'framer-motion';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import type { Outcome, Stage } from '../lib/claim';
 import { asAddress } from '../lib/names';
 import type { Papers } from '../lib/papers';
 import type { Claiming } from '../lib/pocket';
 import type { Letter, Site } from '../lib/post';
-import { clock, cut, money, seeAccount, seeTx } from '../lib/world';
+import { clock, cut, live, money, seeAccount, seeContract, seeTx, world } from '../lib/world';
 import { Small } from '../paper/Small';
 import { Typed } from '../paper/Typed';
 import { usePurse } from '../purse';
 import './collect.css';
 import { PapersCard } from './Papers';
+import { ServerWay } from './ServerWay';
+import { SiteAccount } from './SiteAccount';
+import { Wallets } from './Wallets';
 
 type Now =
   | { at: 'slip'; why?: string; busy?: boolean }
-  | { at: 'proof'; c: Claiming; there?: boolean | null; why?: string }
+  | { at: 'proof'; c: Claiming; why?: string }
   | { at: 'counter'; name: string; stage: Stage; papers?: Papers }
   | { at: 'done'; name: string; o: Outcome };
-type Pile = { name: string; site: Site; letters: Letter[]; box: number };
+type Pile = { name: string; site: Site; letters: Letter[]; dollars: number };
 
 const words = async (e: unknown) => {
   const { Turned } = await import('../lib/acme');
@@ -31,7 +34,7 @@ const words = async (e: unknown) => {
   return (await import('../lib/stellar')).inWords(e);
 };
 
-/** The other side of the counter: the one who runs the website shows its papers and gets the money. */
+/** The other side of the counter: the one who runs the website shows its papers and gets its account. */
 export default function Collect() {
   const [params] = useSearchParams();
   const [typed, setTyped] = useState(params.get('for') ?? '');
@@ -39,14 +42,16 @@ export default function Collect() {
   const [now, setNow] = useState<Now>({ at: 'slip' });
   const [other, setOther] = useState('');
   const [agreed, setAgreed] = useState(false);
+  const [way, setWay] = useState<'browser' | 'server'>('browser');
+  const [wallets, setWallets] = useState(false);
   const purse = usePurse();
   const name = asAddress(now.at === 'slip' ? typed : now.at === 'proof' ? now.c.name : now.name);
 
   const count = useCallback(async (n: string) => {
     const p = await import('../lib/post');
     const site = await p.lookAt(n);
-    const [letters, box] = await Promise.all([p.heldFor(n), p.inBox(site.box)]);
-    setPile({ name: n, site, letters, box });
+    const [letters, dollars] = await Promise.all([p.lettersTo(n), p.inBox(site.box)]);
+    setPile({ name: n, site, letters, dollars });
   }, []);
   useEffect(() => {
     document.title = 'Collect | Restante';
@@ -56,18 +61,25 @@ export default function Collect() {
   useEffect(() => {
     setPile(null);
     if (!name) return;
-    const wait = setTimeout(() => void count(name).catch(() => {}), 320);
+    const wait = setTimeout(() => void count(name).catch(async (e: unknown) => setNow({ at: 'slip', why: await words(e) })), 320);
     return () => clearTimeout(wait);
   }, [name, count]);
 
+  /** The account that will keep the website. */
+  const keeperToBe = async () => {
+    const { StrKey } = await import('@stellar/stellar-sdk');
+    const { No } = await import('../lib/stellar');
+    const text = other.trim();
+    if (!text) return (await purse.open()).id;
+    if (!StrKey.isValidEd25519PublicKey(text) && !StrKey.isValidContract(text)) throw new No('That is not a Stellar account. It starts with G or C and has 56 letters.');
+    return text;
+  };
   const start = async () => {
+    if (live && !purse.id) return setWallets(true);
     setNow({ at: 'slip', busy: true });
     try {
-      const { StrKey } = await import('@stellar/stellar-sdk');
-      const to = other.trim() || (await purse.open()).id;
-      if (!StrKey.isValidEd25519PublicKey(to)) return setNow({ at: 'slip', why: 'That is not a Stellar account. It starts with G and has 56 letters.' });
-      const { lookUp } = await import('../lib/dns');
-      const known = await lookUp(name).catch(() => null);
+      const to = await keeperToBe();
+      const known = await import('../lib/dns').then((m) => m.lookUp(name)).catch(() => null);
       if (known && !known.exists) return setNow({ at: 'slip', why: `There is no website at ${name}.` });
       if (known && !known.takes) return setNow({ at: 'slip', why: `${name} takes certificates only from ${known.only.join(', ')}. Its name records have to allow letsencrypt.org first.` });
       const { begin } = await import('../lib/claim');
@@ -80,24 +92,24 @@ export default function Collect() {
   const show = async (c: Claiming, by: 'http-01' | 'dns-01') => {
     try {
       const { finish, fileIsThere } = await import('../lib/claim');
-      if (by === 'http-01' && (await fileIsThere(c)) === false) return setNow({ at: 'proof', c, why: 'The file is not there yet. GitHub needs about a minute after you save it.' });
+      if (!c.pem && by === 'http-01' && (await fileIsThere(c)) === false) return setNow({ at: 'proof', c, why: 'The file is not there yet. GitHub needs about a minute after you save it.' });
       setNow({ at: 'counter', name: c.name, stage: 'look' });
       const o = await finish(c, by, await purse.open(), (stage, papers) => setNow({ at: 'counter', name: c.name, stage, papers }));
       purse.look();
       setNow({ at: 'done', name: c.name, o });
     } catch (e) {
       console.error('finish', e);
-      // A failed look uses the order up. The next try starts with new papers.
-      await import('../lib/pocket').then((m) => m.pocket.drop(c.name)).catch(() => {});
+      const why = await words(e);
+      // With the certificate in hand the next try goes on from there. Without it the order is used up.
+      const left = await import('../lib/pocket').then((m) => (c.pem ? m.pocket.get(c.name) : m.pocket.drop(c.name).then(() => null))).catch(() => null);
       setTyped(c.name);
-      setNow({ at: 'slip', why: await words(e) });
+      setNow(left ? { at: 'proof', c: left, why } : { at: 'slip', why });
     }
   };
-  const fetchOnly = async () => {
+  const settle = async () => {
     setNow({ at: 'slip', busy: true });
     try {
-      const { fetchMoney } = await import('../lib/claim');
-      await fetchMoney(name, await purse.open());
+      await (await import('../lib/post')).settle(await purse.open(), name);
       await count(name);
       setNow({ at: 'slip' });
     } catch (e) {
@@ -106,9 +118,10 @@ export default function Collect() {
   };
 
   const mine = pile?.name === name ? pile : null;
-  const total = mine ? mine.letters.reduce((n, l) => n + l.amount, mine.box) : 0;
-  const claimed = mine?.site.claimed;
-  const moving = mine?.site.record?.next;
+  const r = mine?.site.record;
+  const keeper = mine?.site.keeper;
+  const own = !!keeper && keeper === purse.id;
+  const due = r?.next && Number(r.at) * 1000 <= Date.now();
 
   return (
     <main className="counter">
@@ -120,55 +133,79 @@ export default function Collect() {
               <p>The website I run</p>
               <Typed label="Your web address" value={typed} onValue={setTyped} sizes={[58, 20]} ghost="your-site.com" inputMode="url" autoFocus={!typed} />
             </div>
-            {!typed.trim() && <p>Every site has a counter, whether anybody has written to it or not. A page on GitHub works too: your-name.github.io.</p>}
+            {!typed.trim() && <p>Every site has an account here, whether anybody has written to it or not. A page on GitHub works too: your-name.github.io.</p>}
             {typed.trim() && !name && <p>Keep going. It looks like example.com.</p>}
-            {name && !mine && <p>Looking through the pigeonholes.</p>}
+            {name && !mine && !now.why && <p>Looking through the pigeonholes.</p>}
             {mine && (
               <>
-                <p className="slip__sum">
-                  {total > 0 ? (
-                    <>
-                      <b className="num">{money(total)}</b> {claimed ? 'has not been handed over yet.' : 'is held for you.'}
-                    </>
-                  ) : claimed ? (
-                    'Nothing is held. New money goes straight to the owner.'
-                  ) : (
-                    'Nothing is held yet. You can show your papers now, and money will come straight to you.'
-                  )}
-                </p>
-                {mine.site.record && (
-                  <p>
-                    Claimed {clock(Number(mine.site.record.since) * 1000)} for{' '}
-                    <a href={seeAccount(mine.site.record.account)} target="_blank" rel="noreferrer">
-                      {cut(mine.site.record.account, 5, 5)}
-                    </a>
-                    {moving && <>. Somebody else has shown papers too, and takes over on {clock(Number(mine.site.record.at) * 1000)} unless the owner shows them again</>}.
+                {!own && (
+                  <p className="slip__sum">
+                    {mine.dollars > 0 ? (
+                      <>
+                        <b className="num">{money(mine.dollars)}</b> {keeper ? 'is in its account.' : 'is waiting for whoever runs it.'}
+                      </>
+                    ) : keeper ? (
+                      'Its account is empty now. New money belongs to the owner at once.'
+                    ) : (
+                      'Nothing is held yet. Show your papers now, and money will be yours the moment it comes.'
+                    )}
                   </p>
                 )}
-                {claimed && total > 0 && (
-                  <button type="button" className="label is-red" onClick={() => void fetchOnly()} disabled={now.busy}>
-                    {now.busy ? 'Handing it over' : 'Hand it over'}
+                {r && (
+                  <p>
+                    {keeper ? 'Kept by ' : r.proved ? 'Last kept by ' : 'Given back by '}
+                    <a href={seeAccount(r.keeper)} target="_blank" rel="noreferrer">
+                      {own ? 'you' : cut(r.keeper, 5, 5)}
+                    </a>
+                    {keeper && `, until ${clock((Number(r.proved) + 90 * 86_400) * 1000)}`}.
+                    {r.next && ` Somebody else has shown papers too, and takes over on ${clock(Number(r.at) * 1000)} unless the owner shows theirs again.`}
+                  </p>
+                )}
+                {due && (
+                  <button type="button" className="label is-red" onClick={() => void settle()} disabled={now.busy}>
+                    {now.busy ? 'One moment' : 'The time is over. Hand it to the new owner'}
                   </button>
                 )}
-                <details open={!mine.site.record || other !== ''}>
-                  <summary>{mine.site.record ? 'I run this site, and I want to show my papers' : 'How I want it'}</summary>
+                {own && <SiteAccount name={name} box={mine.site.box} dollars={mine.dollars} letters={mine.letters} onChange={() => void count(name)} />}
+                <details open={!keeper || other !== '' || !!now.why}>
+                  <summary>{own ? 'Show my papers again' : r ? 'I run this site, and I want to show my papers' : 'Show my papers'}</summary>
+                  <div className="two" role="tablist" aria-label="Where the certificate comes from">
+                    <button type="button" role="tab" aria-selected={way === 'browser'} onClick={() => setWay('browser')}>
+                      Make one here
+                    </button>
+                    <button type="button" role="tab" aria-selected={way === 'server'} onClick={() => setWay('server')}>
+                      Use the one on my server
+                    </button>
+                  </div>
                   <label className="field">
-                    <span>Pay it to this Stellar account</span>
-                    <input value={other} onChange={(e) => setOther(e.target.value)} placeholder="G…  or leave it empty for a test wallet in this browser" autoComplete="off" spellCheck={false} />
+                    <span>Who keeps the account of {name}</span>
+                    <input value={other} onChange={(e) => setOther(e.target.value)} placeholder={purse.id ? `${cut(purse.id, 6, 6)}, the wallet you use now` : live ? 'G… or C…' : 'a test wallet in this browser, or write G… or C…'} autoComplete="off" spellCheck={false} />
                   </label>
-                  <label className="tick">
-                    <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-                    <span>
-                      I accept the{' '}
-                      <a href="https://letsencrypt.org/repository/" target="_blank" rel="noreferrer">
-                        agreement of Let&rsquo;s Encrypt
-                      </a>
-                      , who will give me a free certificate for {name}.
-                    </span>
-                  </label>
-                  <button type="button" className={`label ${claimed && total > 0 ? '' : 'is-red'}`} onClick={() => void start()} disabled={!agreed || now.busy}>
-                    {now.busy ? 'One moment' : 'Get my papers'}
+                  <button type="button" className="quiet" onClick={() => setWallets(true)}>
+                    Use another wallet
                   </button>
+                  {way === 'browser' ? (
+                    <>
+                      <label className="tick">
+                        <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+                        <span>
+                          I accept the{' '}
+                          <a href="https://letsencrypt.org/repository/" target="_blank" rel="noreferrer">
+                            agreement of Let&rsquo;s Encrypt
+                          </a>
+                          , who will give me a free certificate for {name}.
+                        </span>
+                      </label>
+                      <p className="fine">
+                        The key of that certificate is made in this browser, cannot be copied out of it, and is forgotten when you are done. If your company does not allow that, use the one on your server.
+                      </p>
+                      <button type="button" className="label is-red" onClick={() => void start()} disabled={!agreed || now.busy}>
+                        {now.busy ? 'One moment' : 'Get my papers'}
+                      </button>
+                    </>
+                  ) : (
+                    <ServerWay name={name} keeper={keeperToBe} onDone={(o) => (purse.look(), setNow({ at: 'done', name, o }))} />
+                  )}
                 </details>
               </>
             )}
@@ -184,21 +221,17 @@ export default function Collect() {
         {now.at === 'done' && <Done o={now.o} name={now.name} />}
       </section>
       <aside className="side">
-        {now.at === 'counter' && now.papers ? (
-          <PapersCard papers={now.papers} mark={now.stage === 'money' ? 'Accepted' : ''} />
-        ) : now.at === 'done' ? (
-          <PapersCard papers={now.o.papers} mark={now.o.record.next ? 'Wait 7 days' : 'Accepted'} />
-        ) : (
-          <Hole name={name} pile={mine} />
-        )}
+        {now.at === 'counter' && now.papers ? <PapersCard papers={now.papers} /> : now.at === 'done' ? <PapersCard papers={now.o.papers} mark={now.o.record.next ? 'Wait 7 days' : 'Accepted'} /> : <Hole name={name} pile={mine} />}
       </aside>
+      {wallets && <Wallets onClose={() => setWallets(false)} />}
     </main>
   );
 }
 
 /** What lies in the pigeonhole of this address, newest on top. */
 function Hole({ name, pile }: { name: string; pile: Pile | null }) {
-  const show = pile ? pile.letters.slice(-5) : [];
+  const show = pile ? pile.letters.slice(0, 5).reverse() : [];
+  const n = pile?.letters.length ?? 0;
   return (
     <div className="hole">
       <div className="hole__in">
@@ -207,22 +240,21 @@ function Hole({ name, pile }: { name: string; pile: Pile | null }) {
             <Small name={name} amount={l.amount} note={l.note} />
           </motion.div>
         ))}
-        {pile && !show.length && <p>Empty</p>}
+        {pile && !show.length && <p>{pile.dollars > 0 ? 'No letters, only money' : 'Empty'}</p>}
       </div>
       <p className="hole__tag">
         <b>{name || 'your-site.com'}</b>
         {pile && (
-          <span>
-            {pile.letters.length} {pile.letters.length === 1 ? 'letter' : 'letters'}
-            {pile.box > 0 && `, and ${money(pile.box)} from other wallets`}
-          </span>
+          <a href={seeContract(pile.site.box)} target="_blank" rel="noreferrer">
+            {n === 1 ? '1 letter' : `${n} letters`}, {money(pile.dollars)}
+          </a>
         )}
       </p>
     </div>
   );
 }
 
-function Copy({ text, children }: { text: string; children: ReactNode }) {
+export function Copy({ text, children }: { text: string; children: ReactNode }) {
   const [said, setSaid] = useState(false);
   return (
     <button
@@ -249,6 +281,7 @@ function Proof({ c, why, onShow, onStop }: { c: Claiming; why?: string; onShow: 
   const pages = c.name.endsWith('.github.io');
   const repo = `https://github.com/${c.name.split('.')[0]}/${c.name}`;
   const file = c.proof.path.slice(1);
+  const go = () => (setBusy(true), void onShow(c, by).finally(() => setBusy(false)));
   const save = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([c.proof.text], { type: 'text/plain' }));
@@ -256,6 +289,30 @@ function Proof({ c, why, onShow, onStop }: { c: Claiming; why?: string; onShow: 
     a.click();
     URL.revokeObjectURL(a.href);
   };
+  const say = why && (
+    <p className="no" role="alert">
+      {why}
+    </p>
+  );
+  const stop = (
+    <button type="button" className="quiet" onClick={onStop}>
+      Start again
+    </button>
+  );
+  if (c.pem)
+    return (
+      <>
+        <h1>Your papers are ready</h1>
+        <p>Let&rsquo;s Encrypt has made the certificate for {c.name}. Only the last step is missing, and it can be tried again for two hours.</p>
+        {say}
+        <div className="slip__go">
+          <button type="button" className="label is-red" disabled={busy} onClick={go}>
+            {busy ? 'Showing them' : 'Show them again'}
+          </button>
+          {stop}
+        </div>
+      </>
+    );
   return (
     <>
       <h1>Put this on {c.name}</h1>
@@ -300,18 +357,12 @@ function Proof({ c, why, onShow, onStop }: { c: Claiming; why?: string; onShow: 
           <Copy text={c.proof.value}>Value</Copy>
         </>
       )}
-      {why && (
-        <p className="no" role="alert">
-          {why}
-        </p>
-      )}
+      {say}
       <div className="slip__go">
-        <button type="button" className={`label ${pages ? '' : 'is-red'}`} disabled={busy} onClick={() => (setBusy(true), void onShow(c, by).finally(() => setBusy(false)))}>
+        <button type="button" className={`label ${pages ? '' : 'is-red'}`} disabled={busy} onClick={go}>
           {busy ? 'Looking' : 'It is there'}
         </button>
-        <button type="button" className="quiet" onClick={onStop}>
-          Start again
-        </button>
+        {stop}
       </div>
     </>
   );
@@ -320,8 +371,7 @@ function Proof({ c, why, onShow, onStop }: { c: Claiming; why?: string; onShow: 
 const STAGES: [Stage, string][] = [
   ['look', 'Let’s Encrypt looks at your website'],
   ['paper', 'It makes a certificate for you'],
-  ['clerk', 'The contract reads it, line by line'],
-  ['money', 'The money is handed over'],
+  ['clerk', 'The contract reads it and gives you the account'],
 ];
 function Stages({ stage }: { stage: Stage }) {
   const at = STAGES.findIndex(([s]) => s === stage);
@@ -336,49 +386,41 @@ function Stages({ stage }: { stage: Stage }) {
           </li>
         ))}
       </ol>
-      <p>About half a minute. Please keep this page open.</p>
+      <p>About half a minute. If something stops it, nothing is lost: come back to this page.</p>
     </>
   );
 }
 
 function Done({ o, name }: { o: Outcome; name: string }) {
+  const see = (
+    <a href={o.tx ? seeTx(o.tx) : seeContract(world.counter)} target="_blank" rel="noreferrer">
+      See it on Stellar
+    </a>
+  );
   if (o.record.next)
     return (
       <>
         <h1>Your papers are good, but somebody was here before you</h1>
         <p>
-          The present owner has until {clock(Number(o.record.at) * 1000)} to show papers again. If they do not, {name} is yours. Until then new money is held for whoever it turns out to be.
+          The present owner has until {clock(Number(o.record.at) * 1000)} to show papers again. If they do not, {name} and its account are yours. Until then nobody can use it. Come back here on that day.
         </p>
-        <a href={seeTx(o.claimTx)} target="_blank" rel="noreferrer">
-          See it on Stellar
-        </a>
+        {see}
       </>
     );
   return (
     <>
-      <h1>{o.amount > 0 ? `Here is your ${money(o.amount)}` : 'You are known here now'}</h1>
+      <h1>{o.amount > 0 ? `${money(o.amount)} is yours` : 'You are known here now'}</h1>
       <p>
-        It went to{' '}
-        <a href={seeAccount(o.record.account)} target="_blank" rel="noreferrer">
-          {cut(o.record.account, 5, 5)}
-        </a>
-        . From now on, money for {name} goes straight there.
+        {name} has an account of its own on Stellar, and{' '}
+        <a href={seeAccount(o.record.keeper)} target="_blank" rel="noreferrer">
+          {cut(o.record.keeper, 5, 5)}
+        </a>{' '}
+        keeps it. Whatever comes in from now on is yours at once. {see}
       </p>
-      <p>
-        <a href={seeTx(o.claimTx)} target="_blank" rel="noreferrer">
-          The certificate on Stellar
-        </a>
-        {o.tx && (
-          <>
-            {' '}
-            and{' '}
-            <a href={seeTx(o.tx)} target="_blank" rel="noreferrer">
-              the money
-            </a>
-          </>
-        )}
-      </p>
-      <p>You can delete the file from your website. Show papers again once a year.</p>
+      <p>You can delete the file from your website. Show papers again within 90 days, or new money can be recalled by its sender.</p>
+      <Link className="label is-red" to={`/collect?for=${name}`} reloadDocument>
+        Open the account
+      </Link>
     </>
   );
 }

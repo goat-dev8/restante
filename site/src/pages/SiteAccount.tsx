@@ -1,0 +1,124 @@
+import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+
+import { asAddress } from '../lib/names';
+import type { Letter } from '../lib/post';
+import { clock, cut, money, seeContract, seeTx } from '../lib/world';
+import { usePurse } from '../purse';
+
+type Say = { busy?: string; why?: string; tx?: string; done?: string };
+
+/** What the owner of a website can do with it: it has a Stellar account of its own, and that account can pay. */
+export function SiteAccount({ name, box, dollars, letters, onChange }: { name: string; box: string; dollars: number; letters: Letter[]; onChange: () => void }) {
+  const purse = usePurse();
+  const [to, setTo] = useState('');
+  const [amount, setAmount] = useState('');
+  const [next, setNext] = useState('');
+  const [say, setSay] = useState<Say>({});
+  const [copied, setCopied] = useState(false);
+  const run = async (busy: string, done: string, work: () => Promise<string>) => {
+    setSay({ busy });
+    try {
+      const tx = await work();
+      setSay({ tx, done });
+      purse.look();
+      onChange();
+    } catch (e) {
+      console.error(busy, e);
+      setSay({ why: (await import('../lib/stellar')).inWords(e, 'box') });
+    }
+  };
+  const pay = (e: FormEvent) => {
+    e.preventDefault();
+    void run('pay', `${name} paid ${to.trim()} ${money(Number(amount))}.`, async () => {
+      const [p, s, sdk] = await Promise.all([import('../lib/post'), import('../lib/stellar'), import('@stellar/stellar-sdk')]);
+      const text = to.trim();
+      const site = asAddress(text);
+      const account = [sdk.StrKey.isValidEd25519PublicKey, sdk.StrKey.isValidContract, sdk.StrKey.isValidMed25519PublicKey].some((ok) => ok(text));
+      if (!account && !site) throw new s.No('Write a web address, or a Stellar account that starts with G, C or M.');
+      return (await p.sendFrom(await purse.open(), name, account ? text : s.boxOf(site), Number(amount))).tx;
+    });
+  };
+  const badge = `<a href="${location.origin}/?to=${name}"><img src="${location.origin}/badge.svg" alt="Send money to ${name}" width="180" height="56"></a>`;
+  return (
+    <div className="own">
+      <h2>The account of {name}</h2>
+      <p>
+        <b className="num own__sum">{money(dollars)}</b>{' '}
+        <a href={seeContract(box)} target="_blank" rel="noreferrer">
+          {cut(box, 6, 6)}
+        </a>
+      </p>
+      <p>It belongs to the website, and you answer for it. Its address never changes, even if you sell the site.</p>
+      {letters.length > 0 && (
+        <details>
+          <summary>{letters.length === 1 ? 'One letter came with it' : `${letters.length} letters came with it`}</summary>
+          <ul className="own__letters">
+            {letters.map((l) => (
+              <li key={l.number}>
+                <b className="num">{money(l.amount)}</b> {l.note || 'no note'}, from {cut(l.from)} on {clock(l.at)}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <form className="own__pay" onSubmit={pay}>
+        <label className="field">
+          <span>Pay from it to</span>
+          <input required value={to} onChange={(e) => setTo(e.target.value)} placeholder="another-site.com, or G… C… M…" autoCapitalize="none" spellCheck={false} />
+        </label>
+        <label className="field">
+          <span>Dollars</span>
+          <input required inputMode="decimal" pattern="\d{1,9}(\.\d{1,2})?" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
+        </label>
+        <button className="label" type="submit" disabled={!!say.busy || !(Number(amount) > 0) || Number(amount) > dollars}>
+          {say.busy === 'pay' ? 'Paying' : 'Pay'}
+        </button>
+      </form>
+      <div className="row">
+        {dollars > 0 && (
+          <button type="button" className="label is-red" disabled={!!say.busy} onClick={() => void run('empty', 'It is in your wallet.', async () => (await (await import('../lib/post')).sendFrom(await purse.open(), name, (await purse.open()).id, dollars)).tx)}>
+            {say.busy === 'empty' ? 'Moving it' : `Move ${money(dollars)} to my wallet`}
+          </button>
+        )}
+        <Link className="label" to={`/invoice?do=register&for=${name}`}>
+          Register an invoice
+        </Link>
+      </div>
+      <div role="status">
+        {say.done && (
+          <p>
+            {say.done}{' '}
+            <a href={seeTx(say.tx!)} target="_blank" rel="noreferrer">
+              See it on Stellar
+            </a>
+          </p>
+        )}
+        {say.why && <p className="no">{say.why}</p>}
+      </div>
+      <details>
+        <summary>A button for your website</summary>
+        <img src="/badge.svg" alt="" width="180" height="56" />
+        <pre className="own__code">{badge}</pre>
+        <button type="button" className="label" onClick={() => void navigator.clipboard.writeText(badge).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))}>
+          {copied ? 'Copied' : 'Copy it'}
+        </button>
+      </details>
+      <details>
+        <summary>Hand it on</summary>
+        <label className="field">
+          <span>Another Stellar account of yours, or of the new owner</span>
+          <input value={next} onChange={(e) => setNext(e.target.value.trim())} placeholder="G…" spellCheck={false} />
+        </label>
+        <div className="row">
+          <button type="button" className="label" disabled={!!say.busy || next.length !== 56} onClick={() => void run('move', `${name} belongs to ${cut(next)} now.`, async () => (await (await import('../lib/post')).moveTo(await purse.open(), name, next)).tx)}>
+            {say.busy === 'move' ? 'Handing over' : 'Hand it to them'}
+          </button>
+          <button type="button" className="label" disabled={!!say.busy} onClick={() => void run('release', 'Nobody runs it here now. New money will be held.', async () => (await (await import('../lib/post')).release(await purse.open(), name)).tx)}>
+            {say.busy === 'release' ? 'One moment' : 'Stop using it here'}
+          </button>
+        </div>
+      </details>
+    </div>
+  );
+}

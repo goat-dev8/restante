@@ -5,7 +5,7 @@ import '@fontsource/courier-prime/700.css';
 import './style.css';
 
 import { MotionConfig } from 'framer-motion';
-import { StrictMode, lazy, Suspense } from 'react';
+import { Component, StrictMode, lazy, Suspense, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Route, Routes } from 'react-router-dom';
 
@@ -15,6 +15,9 @@ import { PurseShelf } from './purse';
 
 const Collect = lazy(() => import('./pages/Collect'));
 const Sent = lazy(() => import('./pages/Sent'));
+const One = lazy(() => import('./pages/One'));
+const Many = lazy(() => import('./pages/Many'));
+const Invoice = lazy(() => import('./pages/Invoice'));
 
 /** A horn, the old sign of the post, bent into an R. */
 export function Horn() {
@@ -37,11 +40,31 @@ function Head() {
         <NavLink to="/" end>
           Write
         </NavLink>
+        <NavLink to="/invoice">Invoice</NavLink>
         <NavLink to="/collect">Collect</NavLink>
         <NavLink to="/sent">Sent</NavLink>
       </nav>
     </header>
   );
+}
+
+/** A page is fetched when it is opened. Without a connection, or after we changed the site, that can fail. */
+class Net extends Component<{ children: ReactNode }, { torn: boolean }> {
+  override state = { torn: false };
+  static getDerivedStateFromError = () => ({ torn: true });
+  override render() {
+    if (!this.state.torn) return this.props.children;
+    return (
+      <main className="lost">
+        <span className="rubber">Torn on the way</span>
+        <h1>This page did not arrive.</h1>
+        <p>Your letters are safe. Check your connection and open it again.</p>
+        <button type="button" className="label is-red" onClick={() => location.reload()}>
+          Open it again
+        </button>
+      </main>
+    );
+  }
 }
 
 function Lost() {
@@ -64,14 +87,19 @@ createRoot(document.getElementById('root')!).render(
           <Ink />
           <div className="edge" aria-hidden />
           <Head />
+          <Net>
           <Suspense fallback={<main className="lost" />}>
             <Routes>
               <Route path="/" element={<Write />} />
               <Route path="/collect" element={<Collect />} />
               <Route path="/sent" element={<Sent />} />
+              <Route path="/letter/:name/:number" element={<One />} />
+              <Route path="/many" element={<Many />} />
+              <Route path="/invoice" element={<Invoice />} />
               <Route path="*" element={<Lost />} />
             </Routes>
           </Suspense>
+          </Net>
         </PurseShelf>
       </BrowserRouter>
     </MotionConfig>

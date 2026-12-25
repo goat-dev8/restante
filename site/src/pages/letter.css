@@ -187,6 +187,9 @@
 .letter__end nav {
   display: grid;
 }
+.letter__end :focus-visible {
+  outline-color: #fff;
+}
 .letter__end nav a {
   display: grid;
   align-items: center;
