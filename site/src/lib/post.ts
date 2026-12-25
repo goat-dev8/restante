@@ -1,12 +1,12 @@
 import { fromUnits, toUnits } from './purse';
 import type { Signer } from './signer';
-import { act, actAndTell, ask, boxOf, exists, val } from './stellar';
+import { act, actAndTell, ask, boxOf, exists, numberOf, val } from './stellar';
 import { world } from './world';
 
 /** What the counter knows about a website that was claimed at least once. */
 export type Record = { name: string; keeper: string; since: bigint; proved: bigint; paper: bigint; next: string | null; asked: bigint; at: bigint };
-/** `firm` is the day until which the sender promised to leave it, or 0. `theirs` means that it belongs to the website. */
-export type Letter = { number: number; from: string; amount: number; at: number; note: string; firm: number; theirs: boolean };
+/** `firm` is the day until which the sender promised to leave it, or 0. `theirs`: it belongs to the website. `back`: recalled. */
+export type Letter = { number: string; from: string; amount: number; at: number; note: string; firm: number; theirs: boolean; back: boolean };
 export type Site = { name: string; box: string; record: Record | null; keeper: string | null };
 
 /** Who runs a website, if that is certain today, and where its account is. */
@@ -18,60 +18,73 @@ export async function lookAt(name: string): Promise<Site> {
 /** How many dollars an account of a website holds. All of them, however they came in. */
 export const inBox = (box: string) => ask<bigint>(world.dollar, 'balance', val.who(box)).then(fromUnits);
 
-type Raw = { from: string; token: string; amount: bigint; at: bigint; note: string; firm: bigint };
-type State = { letters: number; done: number };
+type Raw = { from: string; token: string; amount: bigint; at: bigint; note: string; firm: bigint; round: number; prev: bigint | null | undefined; back: boolean };
+type State = { round: number };
 const PAGE = 40;
+/** Where a list of letters begins: at this one, or at the newest. */
+const from = (n?: bigint) => (n === undefined ? val.none() : val.big(n));
 
-/** Every letter in dollars that is still remembered, newest first. An account that nobody has built yet has none. */
-export async function lettersTo(name: string): Promise<Letter[]> {
-  const box = boxOf(name);
-  if (!(await exists(box))) return [];
-  const { letters, done } = await ask<State>(box, 'state');
-  const pages = await Promise.all(Array.from({ length: Math.ceil(letters / PAGE) }, (_, i) => ask<[number, Raw][]>(box, 'letters', val.count(i * PAGE), val.count(PAGE))));
-  return pages
-    .flat()
-    .filter(([, l]) => l.token === world.dollar)
-    .map(([n, l]) => open(n, l, done))
-    .reverse();
-}
-
-const open = (number: number, l: Raw, done: number): Letter => ({
-  number,
+const open = (number: bigint, l: Raw, round: number): Letter => ({
+  number: number.toString(),
   from: l.from,
   amount: fromUnits(l.amount),
   at: Number(l.at) * 1000,
   note: l.note,
   firm: Number(l.firm) * 1000,
-  theirs: number < done,
+  theirs: l.round < round,
+  back: l.back,
 });
 
+/** Every letter in dollars that was not recalled, newest first. An account that nobody has built yet has none. */
+export async function lettersTo(name: string): Promise<Letter[]> {
+  const box = boxOf(name);
+  if (!(await exists(box))) return [];
+  const { round } = await ask<State>(box, 'state');
+  const all: Letter[] = [];
+  // Each letter knows the one before it, so this goes back page by page.
+  for (let next: bigint | null | undefined, first = true; first || next != null; first = false) {
+    const page = await ask<[bigint, Raw][]>(box, 'letters', from(next ?? undefined), val.count(PAGE));
+    all.push(...page.filter(([, l]) => l.token === world.dollar && !l.back).map(([n, l]) => open(n, l, round)));
+    next = page.length < PAGE ? null : page.at(-1)![1].prev;
+  }
+  return all;
+}
+
 /**
- * One letter by its number, or null when its sender has taken it back. It is 'asleep' when nobody has touched the account
- * for months: the network then puts it away until the next payment wakes it, and what is in it stays in it.
+ * One letter by its number, or null when there is none. It is 'asleep' when nobody has touched the account for months:
+ * the network then puts it away until the next payment wakes it, and what is in it stays in it.
  */
-export async function letterTo(name: string, number: number): Promise<Letter | null | 'asleep'> {
+export async function letterTo(name: string, number: string): Promise<Letter | null | 'asleep'> {
   const box = boxOf(name);
   if (!(await exists(box))) return 'asleep';
-  const [state, list] = await Promise.all([ask<State>(box, 'state'), ask<[number, Raw][]>(box, 'letters', val.count(number), val.count(1))]);
-  return list.map(([n, l]) => open(n, l, state.done))[0] ?? null;
+  const [{ round }, list] = await Promise.all([ask<State>(box, 'state'), ask<[bigint, Raw][]>(box, 'letters', val.big(number), val.count(1))]);
+  return list.map(([n, l]) => open(n, l, round))[0] ?? null;
 }
 
 type Item = { name: string; amount: number; note: string };
-const item = (l: Item, firm: number) => val.form({ name: val.text(l.name), amount: val.amount(toUnits(l.amount)), note: val.text(l.note), firm: val.time(firm) });
+/** A mark that this sender has never used. It makes the number of the letter, so the page knows that before it sends. */
+const mark = () => crypto.getRandomValues(new BigUint64Array(1))[0]!;
+const item = (l: Item, firm: number, m: bigint) => val.form({ name: val.text(l.name), amount: val.amount(toUnits(l.amount)), note: val.text(l.note), firm: val.time(firm), mark: val.big(m) });
+const text = (n: bigint | undefined | null) => n?.toString() ?? null;
 
-/** Sends dollars to a website. The number is null when somebody runs it here, because then they are theirs at once. */
-export async function post(who: Signer, name: string, amount: number, note: string, firm = 0, told?: (tx: string) => void) {
-  const r = await actAndTell<number | undefined | null>(who, told, world.counter, 'post', val.who(who.id), val.who(world.dollar), item({ name, amount, note }, firm));
-  return { tx: r.tx, number: r.value ?? null };
+/**
+ * Sends dollars to a website. `told` hears the transaction and the number before anything leaves. The number that comes
+ * back is null when somebody runs the website here, because then the money is theirs at once.
+ */
+export async function post(who: Signer, name: string, amount: number, note: string, firm = 0, told?: (tx: string, number: string) => void) {
+  const m = mark();
+  const r = await actAndTell<bigint | undefined | null>(who, (tx) => told?.(tx, numberOf(who.id, m)), world.counter, 'post', val.who(who.id), val.who(world.dollar), item({ name, amount, note }, firm, m));
+  return { tx: r.tx, number: text(r.value) };
 }
 
 /** Many letters with one signature. The numbers come back in the same order. */
-export async function postMany(who: Signer, list: Item[], firm = 0, told?: (tx: string) => void) {
-  const r = await actAndTell<(number | undefined | null)[]>(who, told, world.counter, 'post_all', val.who(who.id), val.who(world.dollar), val.list(list.map((l) => item(l, firm))));
-  return { tx: r.tx, numbers: r.value.map((n) => n ?? null) };
+export async function postMany(who: Signer, list: Item[], firm = 0, told?: (tx: string, numbers: string[]) => void) {
+  const marks = list.map(mark);
+  const r = await actAndTell<(bigint | undefined | null)[]>(who, (tx) => told?.(tx, marks.map((m) => numberOf(who.id, m))), world.counter, 'post_all', val.who(who.id), val.who(world.dollar), val.list(list.map((l, i) => item(l, firm, marks[i]!))));
+  return { tx: r.tx, numbers: r.value.map(text) };
 }
 
-export const recall = (who: Signer, name: string, number: number) => act<null>(who, boxOf(name), 'recall', val.count(number));
+export const recall = (who: Signer, name: string, number: string) => act<null>(who, boxOf(name), 'recall', val.big(number));
 
 export type Claim = { name: string; cert: Uint8Array; by: Uint8Array; hint: Uint8Array; to: string; signature: Uint8Array };
 const claimForm = (c: Claim) => [val.text(c.name), val.bytes(c.cert), val.bytes(c.by), val.bytes(c.hint), val.who(c.to), val.bytes(c.signature)];

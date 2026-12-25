@@ -1,10 +1,9 @@
 import { Address, authorizeEntry, hash, Keypair, Operation, rpc, type Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 
-import deployments from '../deployments.json';
 import { fromUnits, toUnits } from './purse';
 import type { Signer } from './signer';
 import { act, ask, boxOf, No, refusalOf, server, submit, val } from './stellar';
-import { live, world } from './world';
+import { world } from './world';
 
 /** `every` in seconds. `proved`: pay only while it is certain who runs the website. */
 export type Rule = { site: string; limit: number; every: number; proved: boolean };
@@ -34,10 +33,9 @@ const REFUSALS: Record<number, string> = {
 /** Makes a card with its rules on it. The key of its holder is made here, and can do nothing but use the card. */
 export async function makeCard(owner: Signer, rules: Rule[]): Promise<Card> {
   const holder = Keypair.random();
-  const code = (deployments as unknown as Record<string, { code: { card: string } }>)[live ? 'mainnet' : 'testnet']!.code.card;
   const op = Operation.createCustomContract({
     address: new Address(owner.id),
-    wasmHash: Uint8Array.from(code.match(/../g)!, (h) => parseInt(h, 16)) as never,
+    wasmHash: Uint8Array.from(world.card.match(/../g)!, (h) => parseInt(h, 16)) as never,
     constructorArgs: [val.who(world.counter), val.who(owner.id), val.who(world.dollar), val.bytes(holder.rawPublicKey()), val.list(rules.map(rule))],
   });
   const t = new TransactionBuilder(await server.getAccount(owner.id), { fee: '2000000', networkPassphrase: world.network }).addOperation(op).setTimeout(90).build();

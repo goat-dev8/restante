@@ -125,14 +125,14 @@ export function Write() {
     if (live && !purse.id) return setWallets(true);
     setNow({ at: 'posting', wallet: !purse.id });
     const until = d.firm && !claimed ? Date.now() + PROMISE : 0;
-    let p: Posted = { name, amount: d.value, note: d.note.trim(), at: Date.now(), tx: '', number: null, firm: until, open: true };
+    let p: Posted = { name, amount: d.value, note: d.note.trim(), at: Date.now(), tx: '', number: null, firm: until };
     const { inWords, Unsure } = await import('../lib/stellar');
     try {
       const who = await purse.open(d.value);
       setNow({ at: 'posting', wallet: false });
       const { post } = await import('../lib/post');
       // Written down before it leaves, so that a closed page or a dead line never loses it.
-      const r = await post(who, name, p.amount, p.note, until, (tx) => keep((p = { ...p, tx, at: Date.now() })));
+      const r = await post(who, name, p.amount, p.note, until, (tx, open) => keep((p = { ...p, tx, open, at: Date.now() })));
       const { open: _, ...sent } = { ...p, number: r.number, firm: r.number === null ? 0 : until };
       keep(sent);
       purse.look();

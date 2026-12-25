@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { keep, posted, type Posted } from '../lib/drawer';
+import { forget, keep, posted, type Posted } from '../lib/drawer';
 import { clock, seeTx } from '../lib/world';
 import { Small } from '../paper/Small';
 import { usePurse } from '../purse';
 import './sent.css';
 import { Tell } from './Tell';
 
-type State = 'On its way' | 'Held' | 'Asleep' | 'Collected' | 'Delivered' | 'Returned';
+type State = 'On its way' | 'Not sent' | 'Held' | 'Asleep' | 'Collected' | 'Delivered' | 'Returned';
 const key = (p: Posted) => `${p.tx}/${p.name}/${p.index ?? 0}`;
 
 /** The cabinet behind the counter, with the letters of this wallet. What it says is read from the network. */
@@ -30,11 +30,12 @@ export default function Sent() {
     // Every letter is asked for by its own number, so nothing that others send can hide it.
     const found = await Promise.all(
       all.map(async (p): Promise<[string, State]> => {
+        if (p.lost) return [key(p), 'Not sent'];
         if (p.open) return [key(p), 'On its way'];
         if (p.back) return [key(p), 'Returned'];
         if (p.number === null) return [key(p), 'Delivered'];
         const l = await letterTo(p.name, p.number);
-        return [key(p), l === 'asleep' ? 'Asleep' : !l ? 'Returned' : l.theirs ? 'Collected' : 'Held'];
+        return [key(p), !l || l === 'asleep' ? 'Asleep' : l.back ? 'Returned' : l.theirs ? 'Collected' : 'Held'];
       }),
     );
     setStates(Object.fromEntries(found));
@@ -89,6 +90,7 @@ export default function Sent() {
                 <div className="cell__tag">
                   <span>
                     <b>{state ?? 'Looking'}</b> {clock(p.returned ?? p.at)}
+                    {state === 'Not sent' && <>, it never arrived and nothing was paid</>}
                     {state === 'Asleep' && <>, safe, but nobody has touched this account for months</>}
                     {held && p.firm! > Date.now() && <>, promised until {clock(p.firm!)}</>}
                   </span>
@@ -99,7 +101,11 @@ export default function Sent() {
                         {busy === key(p) ? 'One moment' : 'Take back'}
                       </button>
                     ) : (
-                      !held && (
+                      state === 'Not sent' ? (
+                        <button type="button" onClick={() => (forget(p), setList(posted()))}>
+                          Remove
+                        </button>
+                      ) : !held && (
                         <a href={seeTx(p.back ?? p.tx)} target="_blank" rel="noreferrer">
                           On Stellar
                         </a>

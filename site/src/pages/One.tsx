@@ -16,13 +16,13 @@ export default function One() {
   const [seen, setSeen] = useState<Seen>(null);
   const [age, setAge] = useState<Age | null>(null);
   const [why, setWhy] = useState('');
-  const good = valid(name) && /^\d{1,9}$/.test(number);
+  const good = valid(name) && /^\d{1,20}$/.test(number);
   useEffect(() => {
     document.title = `A letter for ${name} | Restante`;
     if (!good) return;
     void (async () => {
       const p = await import('../lib/post');
-      const [letter, site] = await Promise.all([p.letterTo(name, Number(number)), p.lookAt(name)]);
+      const [letter, site] = await Promise.all([p.letterTo(name, number), p.lookAt(name)]);
       setSeen({ letter, site });
     })().catch(async (e: unknown) => setWhy((await import('../lib/stellar')).inWords(e)));
     void ageOf(name).then(setAge, () => {});
@@ -39,21 +39,21 @@ export default function One() {
   return (
     <main className="one">
       <div className="one__letter">
-        <Small name={name} amount={l?.amount ?? 0} note={l?.note ?? ''} mark={seen && !l ? 'Not here' : l?.theirs ? 'Collected' : ''} />
+        <Small name={name} amount={l?.amount ?? 0} note={l?.note ?? ''} mark={seen && !l ? 'Not here' : l?.back ? 'Returned' : l?.theirs ? 'Collected' : ''} />
       </div>
       <div className="one__text">
         {!seen && !why && <h1>Looking for it</h1>}
         {why && <p className="no">{why}</p>}
         {seen && !l && (
           <>
-            <h1>{asleep ? 'Nothing is here now' : 'This letter is not here any more'}</h1>
-            <p>{asleep ? 'Either nobody has written to this website yet, or its account has not been touched for months. Then the network has put it away, and what is in it is safe.' : 'Its sender has taken it back, or it never existed.'}</p>
+            <h1>{asleep ? 'Nothing is here now' : 'There is no such letter'}</h1>
+            <p>{asleep ? 'Either nobody has written to this website yet, or its account has not been touched for months. Then the network has put it away, and what is in it is safe.' : 'Nothing with this number was ever posted here. Look at the link again.'}</p>
           </>
         )}
         {l && (
           <>
             <h1>
-              {money(l.amount)} for whoever runs {name}
+              {l.back ? 'The sender has taken this back' : `${money(l.amount)} for whoever runs ${name}`}
             </h1>
             <dl className="facts">
               {l.note && (
@@ -74,10 +74,10 @@ export default function One() {
                 <dt>Posted</dt>
                 <dd>{clock(l.at)}</dd>
               </div>
-              <div>
+              {!l.back && <div>
                 <dt>{l.theirs ? 'Now' : 'Stays until'}</dt>
                 <dd>{l.theirs ? 'the owner of the website has collected it' : l.firm > Date.now() ? `at least ${clock(l.firm)}. The sender cannot recall it before` : 'you collect it, or the sender recalls it'}</dd>
-              </div>
+              </div>}
               {age && (
                 <div>
                   <dt>{age.name}</dt>
@@ -85,9 +85,11 @@ export default function One() {
                 </div>
               )}
             </dl>
-            <Link className="label is-red" to={`/collect?for=${name}`}>
-              I run this website
-            </Link>
+            {!l.back && (
+              <Link className="label is-red" to={`/collect?for=${name}`}>
+                I run this website
+              </Link>
+            )}
             <details>
               <summary>Is this a trick?</summary>
               <p>It is fair to ask. The money sits in a public contract, and you can see it there without us.</p>

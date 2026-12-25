@@ -251,7 +251,7 @@ function Hole({ name, pile }: { name: string; pile: Pile | null }) {
     <div className="hole">
       <div className="hole__in">
         {show.map((l, i) => (
-          <motion.div key={l.number} className="hole__letter" style={{ rotate: `${((l.number * 37) % 9) - 4}deg`, bottom: `${8 + i * 11}%` }} initial={{ y: -90, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: i * 0.08, type: 'spring', stiffness: 260, damping: 24 }}>
+          <motion.div key={l.number} className="hole__letter" style={{ rotate: `${(Number(BigInt(l.number) % 9n)) - 4}deg`, bottom: `${8 + i * 11}%` }} initial={{ y: -90, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: i * 0.08, type: 'spring', stiffness: 260, damping: 24 }}>
             <Small name={name} amount={l.amount} note={l.note} />
           </motion.div>
         ))}

@@ -1,6 +1,6 @@
 import deployments from '../deployments.json';
 
-type Contracts = { counter: string; clerk: string; invoice: string; wait: number };
+type Contracts = { counter: string; clerk: string; invoice: string; wait: number; code: { card: string } };
 const NETWORKS = {
   testnet: {
     rpc: 'https://soroban-testnet.stellar.org',
@@ -36,6 +36,8 @@ export const world = {
   clerk: (env.VITE_CLERK as string | undefined) ?? at.clerk,
   /** Remembers which website sent which invoice. */
   invoice: (env.VITE_INVOICE as string | undefined) ?? at.invoice,
+  /** The code of a spending card. Every card is a contract of its own with this code. */
+  card: (env.VITE_CARD as string | undefined) ?? at.code.card,
   /** How long a change of owner waits, in seconds. */
   wait: Number(env.VITE_WAIT ?? at.wait),
 };

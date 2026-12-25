@@ -6,13 +6,15 @@ export type Posted = {
   at: number;
   tx: string;
   /** Null when the website had an owner, so that there is nothing to recall. */
-  number: number | null;
+  number: string | null;
   back?: string;
   /** When it came back. */
   returned?: number;
   firm?: number;
-  /** Sent, but nobody has said yet what became of it. */
-  open?: true;
+  /** Sent, but nobody has said yet what became of it. This is the number it has if it is held. */
+  open?: string;
+  /** It never arrived, and nothing was paid. */
+  lost?: true;
   /** Which one of its transaction, when that carried many. */
   index?: number;
 };

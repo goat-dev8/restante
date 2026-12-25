@@ -98,7 +98,7 @@ export default function Many() {
         const written = (tx: string): Posted[] => bag.map((l, k) => ({ ...l, at, tx, number: null, ...(k ? { index: k } : {}) }));
         let open: Posted[] = [];
         try {
-          const r = await postMany(who, bag, 0, (tx) => (open = written(tx)).forEach((p) => keep({ ...p, open: true })));
+          const r = await postMany(who, bag, 0, (tx, numbers) => (open = written(tx).map((p, k) => ({ ...p, open: numbers[k]! }))).forEach(keep));
           txs.push(r.tx);
           for (const [k, p] of written(r.tx).entries()) {
             const sent = { ...p, number: r.numbers[k]! };

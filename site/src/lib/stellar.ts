@@ -48,9 +48,10 @@ const REASONS: Record<Desk, Record<number, string>> = {
   box: {
     1: 'Nobody can use this account now. The website is unclaimed, its owner is changing, or the last proof is too old.',
     2: 'Only the one who runs the website can use its account.',
-    3: 'This letter is not here any more.',
+    3: 'There is no such letter here, or it was taken back before.',
     4: 'The owner has shown their papers, so this money is theirs now.',
     5: 'You promised to leave this letter for longer.',
+    6: 'This letter was posted before.',
   },
   dollar: {
     8: 'There is not enough money for that.',
@@ -96,11 +97,14 @@ export const val = {
   text: (s: string) => nativeToScVal(s, { type: 'string' }),
   amount: (n: bigint) => nativeToScVal(n, { type: 'i128' }),
   count: (n: number) => nativeToScVal(n, { type: 'u32' }),
+  /** A number too large for JavaScript, such as that of a letter. */
+  big: (n: string | bigint) => nativeToScVal(BigInt(n), { type: 'u64' }),
   /** A moment, from milliseconds to the seconds of the network. */
   time: (ms: number) => nativeToScVal(BigInt(Math.floor(ms / 1000)), { type: 'u64' }),
   /** An account, a contract, or an account with a number at an exchange, which starts with M. */
   who: (a: string) => new Address(a).toScVal(),
   bytes: (b: Uint8Array) => nativeToScVal(b, { type: 'bytes' }),
+  none: () => xdr.ScVal.scvVoid(),
   list: (l: xdr.ScVal[]) => xdr.ScVal.scvVec(l),
   /** A struct of the contract. The network wants its fields in the order of the alphabet. */
   form: (o: Record<string, xdr.ScVal>) => xdr.ScVal.scvMap(Object.keys(o).sort().map((k) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: o[k]! }))),
@@ -200,6 +204,16 @@ export function claimText(name: string, keeper: string, print: Uint8Array): Uint
   const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   parts.reduce((at, p) => (all.set(p, at), at + p.length), 0);
   return all;
+}
+
+/** The number that a letter gets from its sender and a mark of theirs. The contract's `number` says the same. */
+export function numberOf(from: string, mark: bigint): string {
+  const text = val.who(from).toXDR();
+  const all = new Uint8Array(text.length + 8);
+  all.set(text);
+  new DataView(all.buffer).setBigUint64(text.length, mark);
+  const print = hash(all as never);
+  return new DataView(print.buffer, print.byteOffset).getBigUint64(0).toString();
 }
 
 /** The Stellar address of a web address, worked out from the name alone. The contract's `address` says the same. */
