@@ -259,7 +259,7 @@ export function Write() {
             {!claimed && !locked && (
               <label className="promise">
                 <input type="checkbox" checked={d.firm} onChange={(e) => put({ firm: e.target.checked })} />
-                <span>Let them count on it: I cannot take it back for 30 days</span>
+                <span>I will not take it back for 30 days</span>
               </label>
             )}
             <div className="address__say" role="status">
