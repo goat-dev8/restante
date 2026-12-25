@@ -360,3 +360,15 @@ svg {
 .practice ~ main {
   padding-bottom: 130px;
 }
+.practice ~ .envelope {
+  padding-bottom: var(--edge);
+}
+.practice ~ .envelope .envelope__in {
+  padding-bottom: 104px;
+}
+@media (max-width: 700px) {
+  .practice {
+    font-size: 14px;
+    padding: 8px 14px 9px;
+  }
+}

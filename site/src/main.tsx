@@ -54,7 +54,7 @@ function Head() {
 function Practice() {
   return (
     <p className="practice">
-      <b>Practice office.</b> This page makes the papers here, so anybody can be the owner of anything. <a href="/">Back to the real one</a>
+      <b>Practice office.</b> Anybody can be the owner of anything here. <a href="/">Leave</a>
     </p>
   );
 }

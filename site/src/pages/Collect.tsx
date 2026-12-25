@@ -447,14 +447,14 @@ function Stages({ stage }: { stage: Stage }) {
     <>
       <h1>Showing your papers</h1>
       <ol className="stages">
-        {STAGES.map(([s, text], i) => (
+        {STAGES.map(([s, text], i) => practice && s === 'look' ? null : (
           <li key={s} className={i < at ? 'is-done' : i === at ? 'is-now' : ''} aria-current={i === at ? 'step' : undefined}>
             <i aria-hidden />
-            {text}
+            {practice && s === 'paper' ? 'This page makes a certificate for you' : text}
           </li>
         ))}
       </ol>
-      <p>About half a minute. If something stops it, nothing is lost: come back to this page.</p>
+      <p>{practice ? 'About ten seconds.' : 'About half a minute. If something stops it, nothing is lost: come back to this page.'}</p>
     </>
   );
 }
@@ -485,7 +485,7 @@ function Done({ o, name }: { o: Outcome; name: string }) {
         </a>{' '}
         keeps it. Whatever comes in from now on is yours at once. {see}
       </p>
-      <p>You can delete the file from your website. Show papers again within 90 days, or new money can be recalled by its sender.</p>
+      <p>{!practice && 'You can delete the file from your website. '}Show papers again within 90 days, or new money can be recalled by its sender.</p>
       <Link className="label is-red" to={`/collect?for=${name}`} reloadDocument>
         Open the account
       </Link>

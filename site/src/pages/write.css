@@ -450,7 +450,8 @@
     flex-basis: 100%;
   }
   .after .label {
-    flex: 1;
+    flex: 1 1 40%;
+    white-space: nowrap;
   }
   .corner__mark {
     width: 220%;
