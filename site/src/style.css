@@ -1,3 +1,15 @@
+/* Arial, pressed to the width of our own faces, so that nothing moves when those arrive. */
+@font-face {
+  font-family: 'Label until then';
+  src: local('Arial'), local('Helvetica'), local('Liberation Sans'), local('Roboto');
+  size-adjust: 64%;
+  ascent-override: 140%;
+}
+@font-face {
+  font-family: 'Form until then';
+  src: local('Arial'), local('Helvetica'), local('Liberation Sans'), local('Roboto');
+  size-adjust: 96%;
+}
 /* The window is an envelope: cold airmail tissue, a printed edge, violet stamping ink and one red. */
 :root {
   --tissue: #e9ece8;
@@ -13,8 +25,8 @@
   --hole: #1d0b1f;
 
   --hand: 'Courier Prime', 'Courier New', monospace;
-  --form: 'Sofia Sans Variable', system-ui, sans-serif;
-  --label: 'Sofia Sans Extra Condensed Variable', 'Arial Narrow', sans-serif;
+  --form: 'Sofia Sans Variable', 'Form until then', system-ui, sans-serif;
+  --label: 'Sofia Sans Extra Condensed Variable', 'Label until then', 'Arial Narrow', sans-serif;
 
   --edge: clamp(12px, 1.5vw, 22px);
   --pad: clamp(20px, 4.4vw, 76px);
