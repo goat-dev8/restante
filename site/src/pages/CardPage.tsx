@@ -354,25 +354,27 @@ function Mine({
                 {money(l.left)} of {money(l.limit)} left today{!l.proved && ', proved or not'}
               </span>
               <i aria-hidden style={{ '--left': l.left / l.limit } as React.CSSProperties} />
-              <button
-                type="button"
-                className="quiet"
-                disabled={!!busy}
-                onClick={() =>
-                  void run(l.site, async () =>
-                    (await import('../lib/card')).forbid(await purse.open(), card.id, l.site),
-                  )
-                }
-              >
-                {busy === l.site ? 'One moment' : 'Take off'}
-              </button>
+              {!card.given && (
+                <button
+                  type="button"
+                  className="quiet"
+                  disabled={!!busy}
+                  onClick={() =>
+                    void run(l.site, async () =>
+                      (await import('../lib/card')).forbid(await purse.open(), card.id, l.site),
+                    )
+                  }
+                >
+                  {busy === l.site ? 'One moment' : 'Take off'}
+                </button>
+              )}
             </li>
           ))}
           {state?.lines.length === 0 && <li>No website is on this card, so it pays nobody.</li>}
         </ul>
       </figure>
       <div className="use">
-        <h2>Try to misuse it</h2>
+        <h2>{card.given ? 'Pay with it' : 'Try to misuse it'}</h2>
         <form onSubmit={(e) => void spend(e)} className="use__form">
           <label className="field">
             <span>Pay this website with the card</span>
@@ -390,7 +392,8 @@ function Mine({
             {busy === 'use' ? 'Asking the card' : 'Pay'}
           </button>
         </form>
-        {!live && (
+        {card.given && <p>Somebody else has made this card. Only they can change it or take the money back.</p>}
+        {!live && !card.given && (
           <p>Try a website that is not on it, more than is left, or example.org, whose owner has shown no papers.</p>
         )}
         <div className="use__said" role="status">
@@ -408,10 +411,12 @@ function Mine({
             </>
           )}
         </div>
-        <Another
-          busy={!!busy}
-          onAdd={(r) => run('add', async () => (await import('../lib/card')).allow(await purse.open(), card.id, r))}
-        />
+        {!card.given && (
+          <Another
+            busy={!!busy}
+            onAdd={(r) => run('add', async () => (await import('../lib/card')).allow(await purse.open(), card.id, r))}
+          />
+        )}
         <details>
           <summary>Give it to a program</summary>
           <p>
@@ -425,18 +430,20 @@ function Mine({
           </Copy>
         </details>
         <div className="row">
-          <button
-            type="button"
-            className="label"
-            disabled={!!busy || !state?.dollars}
-            onClick={() =>
-              void run('take', async () =>
-                (await import('../lib/card')).take(await purse.open(), card.id, state!.dollars),
-              )
-            }
-          >
-            {busy === 'take' ? 'Taking it back' : 'Take the money back'}
-          </button>
+          {!card.given && (
+            <button
+              type="button"
+              className="label"
+              disabled={!!busy || !state?.dollars}
+              onClick={() =>
+                void run('take', async () =>
+                  (await import('../lib/card')).take(await purse.open(), card.id, state!.dollars),
+                )
+              }
+            >
+              {busy === 'take' ? 'Taking it back' : 'Take the money back'}
+            </button>
+          )}
           <button type="button" className="quiet" onClick={onNew}>
             Make another card
           </button>

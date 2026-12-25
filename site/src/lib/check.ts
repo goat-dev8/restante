@@ -28,5 +28,9 @@ export async function check(typed: string): Promise<Verdict> {
     return refuse(
       'The public name service did not answer, so nobody knows whether this website exists. Please try again.',
     );
+  if (known.doubt)
+    return refuse(
+      `GitHub did not say whether there is an account for ${v.shown}. It answers 60 questions an hour. Please try again later.`,
+    );
   return known.exists ? v : refuse(`There is no website at ${v.shown}.`);
 }

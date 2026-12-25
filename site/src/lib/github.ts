@@ -1,5 +1,53 @@
 import type { Proof } from './acme';
 
+type Answer = { status: number; body: unknown } | null;
+/** GitHub answers sixty questions an hour to one address, so nothing is asked twice while this page is open. */
+const asked = new Map<string, Promise<Answer>>();
+/** Accounts that are certainly there. */
+const sure = new Set<string>();
+function ask(path: string): Promise<Answer> {
+  const before = asked.get(path);
+  if (before) return before;
+  const now = fetch(`https://api.github.com/${path}`, { signal: AbortSignal.timeout(8000) })
+    .then(async (r) => (r.ok || r.status === 404 ? { status: r.status, body: r.ok ? await r.json() : null } : null))
+    .catch(() => null);
+  asked.set(path, now);
+  // No answer is worth another try.
+  void now.then((a) => a ?? asked.delete(path));
+  return now;
+}
+
+/** The picture of an account costs none of the sixty questions. That it comes proves that there is such an account. */
+const picture = (account: string) =>
+  new Promise<boolean>((done) => {
+    if (typeof Image === 'undefined') return done(false);
+    const i = new Image();
+    i.onload = () => done(true);
+    i.onerror = () => done(false);
+    setTimeout(() => done(false), 7000);
+    i.src = `https://github.com/${account}.png?size=40`;
+  });
+
+/** Whether there is such an account. Null when GitHub does not say, and that is not a yes. */
+export async function accountExists(account: string): Promise<boolean | null> {
+  if (sure.has(account)) return true;
+  if (await picture(account)) return (sure.add(account), true);
+  const r = await ask(`users/${account}`);
+  return r && r.status === 200;
+}
+
+/**
+ * Whose a repository is today. Code moves and accounts change their names, but a package goes on saying the old one, and
+ * a name that was given up can be taken by a stranger. An empty answer means that it is gone, and null that GitHub does
+ * not say.
+ */
+export async function ownerNow(repo: string): Promise<string | null> {
+  const r = await ask(`repos/${repo}`);
+  const owner = r && ((r.body as { owner: { login: string } } | null)?.owner.login.toLowerCase() ?? '');
+  if (owner) sure.add(owner);
+  return owner;
+}
+
 /** What there is at `someone.github.io`, as far as anybody can see from outside. */
 export type Home = {
   /** The page itself. Without one the person has to make it first, which is one button on GitHub. */

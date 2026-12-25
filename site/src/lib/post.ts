@@ -161,6 +161,16 @@ export async function postMany(who: Signer, list: Item[], firm = 0, told?: (tx: 
 export const recall = (who: Signer, name: string, number: string) =>
   act<null>(who, boxOf(name), 'recall', val.big(number));
 
+/** Brings up to twenty letters back with one signature. The answer says for each whether it is back. */
+export const recallMany = (who: Signer, letters: { name: string; number: string }[]) =>
+  act<boolean[]>(
+    who,
+    world.porter,
+    'fetch',
+    val.who(who.id),
+    val.list(letters.map((l) => val.list([val.text(l.name), val.big(l.number)]))),
+  );
+
 export type Claim = {
   name: string;
   cert: Uint8Array;

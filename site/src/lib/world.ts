@@ -1,6 +1,13 @@
 import deployments from '../deployments.json';
 
-type Contracts = { counter: string; clerk: string; invoice: string; porter: string; wait: number; code: { card: string } };
+type Contracts = {
+  counter: string;
+  clerk: string;
+  invoice: string;
+  porter: string;
+  wait: number;
+  code: { card: string };
+};
 const NETWORKS = {
   testnet: {
     rpc: 'https://soroban-testnet.stellar.org',

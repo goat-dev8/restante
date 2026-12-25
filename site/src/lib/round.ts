@@ -1,5 +1,5 @@
 import type { Posted } from './drawer';
-import { asAddress } from './names';
+import { accountIn, asAddress } from './names';
 
 export type Row = { name: string; amount: number; note: string };
 /** `left` says why something in the file is not in the list. */
@@ -59,75 +59,116 @@ const NOT_THEIRS = /(^|\.)(github|gitlab|npmjs|bitbucket|unpkg|jsdelivr|opencoll
 type Package = { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
 type Entry = { homepage?: string; repository?: string | { url?: string } };
 
-/**
- * The website of the people behind a package. If it has none of its own, it is the page that GitHub gives to the account
- * where the code is: only the one who has the account `someone` can put anything on `someone.github.io`.
- */
-export function homeOf(p: Entry): string {
-  const own = asAddress(p.homepage ?? '');
-  if (own && !NOT_THEIRS.test(own)) return own;
-  // `someone/thing` is how a package.json shortens the address of code on GitHub.
-  const code =
-    typeof p.repository === 'string'
-      ? p.repository.replace(/^([\w-]+\/[\w.-]+)$/, 'https://github.com/$1')
-      : p.repository?.url;
-  const account = accountOf(code) || accountOf(p.homepage);
-  return account && `${account}.github.io`;
-}
+/** `repo` is where the code is on GitHub, if the page of that account stands in for a website. */
+type Home = { site: string; repo: string };
+/** Somebody whose work a project uses. */
+export type Person = { site: string; packages: { name: string; repo: string }[] };
 
-/** Pages of GitHub that stand where an account could stand. */
-const NOBODY =
-  /^(about|apps|collections|contact|customer-stories|enterprise|explore|features|login|marketplace|orgs|pricing|readme|search|security|settings|site|sponsors|topics|trending|users)$/;
-/** Whose the code is, in all the ways in which a package may write that. Only what is certainly on GitHub counts. */
-function accountOf(place = ''): string {
+/** Where the code is, in all the ways in which a package may write that. Only what is certainly on GitHub counts. */
+function codeAt(place = ''): { account: string; repo: string } | null {
   const url = place
     .trim()
     .replace(/^git\+/, '')
     .replace(/^github:/, 'https://github.com/')
     .replace(/^git@github\.com:/, 'https://github.com/');
   const at = URL.canParse(url) ? new URL(url) : null;
-  if (!at || !/^(www\.)?github\.com$/i.test(at.hostname)) return '';
-  const account = at.pathname.split('/')[1]!.toLowerCase();
-  return /^[a-z0-9]([a-z0-9-]{0,37}[a-z0-9])?$/.test(account) && !NOBODY.test(account) ? account : '';
+  if (!at || !/^(www\.)?github\.com$/i.test(at.hostname)) return null;
+  const account = accountIn(at.pathname);
+  const name = at.pathname.split('/')[2]?.replace(/\.git$/, '') ?? '';
+  return account ? { account, repo: name && `${account}/${name}` } : null;
 }
 
-/** Finds the websites behind the packages that a project is built on. Several packages may come from one site. */
-export async function readPackages(text: string): Promise<{ sites: Map<string, string[]>; left: Round['left'] }> {
+/**
+ * The website of the people behind a package. If it has none of its own, it is the page that GitHub gives to the account
+ * where the code is: only the one who has the account `someone` can put anything on `someone.github.io`.
+ */
+export function homeOf(p: Entry): Home | null {
+  const own = asAddress(p.homepage ?? '');
+  if (own && !NOT_THEIRS.test(own) && !codeAt(p.homepage)) return { site: own, repo: '' };
+  // `someone/thing` is how a package.json shortens the address of code on GitHub.
+  const place =
+    typeof p.repository === 'string'
+      ? p.repository.replace(/^([\w-]+\/[\w.-]+)$/, 'https://github.com/$1')
+      : p.repository?.url;
+  const code = codeAt(place) ?? codeAt(p.homepage);
+  return code && { site: `${code.account}.github.io`, repo: code.repo };
+}
+
+/** Whoever wrote the most of it comes first. */
+const inOrder = (l: Person[]) =>
+  l.sort((a, b) => b.packages.length - a.packages.length || a.site.localeCompare(b.site));
+const add = (l: Person[], site: string, one: Person['packages'][number]) => {
+  const there = l.find((p) => p.site === site);
+  if (there) there.packages.push(one);
+  else l.push({ site, packages: [one] });
+};
+
+/** Finds the people behind the packages that a project is built on. Several packages may come from one of them. */
+export async function readPackages(
+  text: string,
+  told?: (done: number, of: number) => void,
+): Promise<{ people: Person[]; left: Round['left'] }> {
   const p = JSON.parse(text) as Package;
-  const names = [...new Set([...Object.keys(p.dependencies ?? {}), ...Object.keys(p.devDependencies ?? {})])].slice(
-    0,
-    200,
-  );
-  const sites = new Map<string, string[]>();
+  const names = [...new Set([...Object.keys(p.dependencies ?? {}), ...Object.keys(p.devDependencies ?? {})])];
+  const people: Person[] = [];
   const left: Round['left'] = [];
   const todo = [...names];
+  let done = 0;
   await Promise.all(
-    Array.from({ length: 8 }, async () => {
+    Array.from({ length: 10 }, async () => {
       for (let n = todo.shift(); n; n = todo.shift()) {
         const r = await fetch(`https://registry.npmjs.org/${n.replace('/', '%2f')}/latest`, {
           signal: AbortSignal.timeout(12_000),
         }).catch(() => null);
-        const home = r?.ok ? homeOf((await r.json()) as Entry) : '';
-        if (!home) left.push({ what: n, why: r?.ok ? 'says nowhere who made it' : 'could not be looked up' });
-        else sites.set(home, [...(sites.get(home) ?? []), n]);
+        const home = r?.ok ? homeOf((await r.json()) as Entry) : null;
+        if (home) add(people, home.site, { name: n, repo: home.repo });
+        else left.push({ what: n, why: r?.ok ? 'says nowhere who made it' : 'could not be looked up' });
+        told?.(++done, names.length);
       }
     }),
   );
-  return { sites: new Map([...sites].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))), left };
+  return { people: inOrder(people), left };
 }
 
-/** Splits a sum over the sites to the cent, so that nothing is lost in rounding. Who gets no cent is not in the list. */
-export function share(total: number, sites: Map<string, string[]>): Row[] {
+/** The code of a package has moved to another account since the package was written, so its thanks go there. */
+export function movedTo(people: Person[], repo: string, owner: string): Person[] {
+  const rest = people.map((p) => ({ ...p, packages: p.packages.filter((x) => x.repo !== repo) }));
+  for (const x of people.flatMap((p) => p.packages.filter((x) => x.repo === repo)))
+    add(rest, `${owner}.github.io`, { name: x.name, repo: `${owner}/${repo.split('/')[1]}` });
+  return inOrder(rest.filter((p) => p.packages.length));
+}
+
+/**
+ * Splits a sum over people to the cent, so that nothing is lost in rounding. Nobody comes for a few cents, so each gets
+ * at least so much, and the sum goes to as many as it reaches.
+ */
+export function share(total: number, people: Person[], least = 0.01): Row[] {
   const cents = Math.round(total * 100);
-  const n = sites.size;
-  return [...sites].slice(0, cents).map(([name, packages], i) => ({
-    name,
+  const n = Math.min(people.length, Math.floor(cents / Math.max(1, Math.round(least * 100))));
+  return people.slice(0, n).map(({ site, packages }, i) => ({
+    name: site,
     amount: (Math.floor(cents / n) + (i < cents % n ? 1 : 0)) / 100,
-    note: `Thank you for ${packages.slice(0, 3).join(', ')}${packages.length > 3 ? ` and ${packages.length - 3} more` : ''}`.slice(
-      0,
-      80,
-    ),
+    note: `Thank you for ${packages
+      .slice(0, 3)
+      .map((p) => p.name)
+      .join(', ')}${packages.length > 3 ? ` and ${packages.length - 3} more` : ''}`.slice(0, 80),
   }));
+}
+
+/** All letters of a round in one address, so that one link tells everybody. `someone.github.io~3w5e11264sg0,…` */
+export const roundLink = (l: { name: string; number: string }[]) =>
+  l.map((p) => `${p.name}~${BigInt(p.number).toString(36)}`).join(',');
+/** Reads it back. What is no letter is left out. */
+export function readRound(hash: string): { name: string; number: string }[] {
+  return hash
+    .replace(/^#/, '')
+    .split(',')
+    .slice(0, 300)
+    .flatMap((one) => {
+      const [name = '', number = ''] = one.split('~');
+      if (!/^[0-9a-z]{1,13}$/.test(number) || asAddress(name) !== name || !name) return [];
+      return [{ name, number: [...number].reduce((n, c) => n * 36n + BigInt(parseInt(c, 36)), 0n).toString() }];
+    });
 }
 
 /**

@@ -30,5 +30,14 @@ Or go there yourself and type ${l.name}. You will find the same money.
   };
 }
 
+/** What goes into the README or a discussion of a project after a round, for everybody at once. */
+export const roundNotice = (link: string, dollars: number, people: number) =>
+  `We have sent ${live ? money(dollars) : `${money(dollars)} in test dollars`} to ${people} of the people behind the packages that this project uses. Each of them has a letter of their own, and only the one who runs the page can open it:
+
+${link}
+
+Is one of them yours? On GitHub it takes one file that you commit, and about two minutes. Nobody will ask you for a password, a fee or a card.${live ? '' : ' This is a trial on the test network of Stellar, so the dollars are worth nothing.'}
+`;
+
 /** Addresses that a website should have by an old rule of the internet (RFC 2142). */
 export const DESKS = ['webmaster', 'info', 'billing'];

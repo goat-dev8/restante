@@ -1,7 +1,11 @@
+import { accountExists } from './github';
 import { practice } from './world';
 
-/** What the public name service says about a web address, asked straight from the browser. */
-export type Known = { exists: boolean; takes: boolean; only: string[] };
+/**
+ * What the public name service says about a web address, asked straight from the browser. `doubt`: it is a page on GitHub,
+ * and GitHub did not say whether there is such an account.
+ */
+export type Known = { exists: boolean; takes: boolean; only: string[]; doubt?: true };
 
 type Reply = { Status: number; Answer?: { type: number; data: string }[] };
 const SERVICES = ['https://cloudflare-dns.com/dns-query', 'https://dns.google/resolve'];
@@ -31,12 +35,11 @@ export async function lookUp(name: string): Promise<Known> {
   if ((await ask(name, 'A')).Status === 3) return none;
   // Every name under github.io has an address, whether somebody has that account or not.
   const account = /^([a-z0-9-]+)\.github\.io$/.exec(name)?.[1];
-  if (
-    account &&
-    (await fetch(`https://api.github.com/users/${account}`, { signal: AbortSignal.timeout(7000) }).catch(() => null))
-      ?.status === 404
-  )
-    return none;
+  if (account) {
+    const is = await accountExists(account);
+    // GitHub lets every authority in, so there is nothing more to ask.
+    return is === false ? none : { exists: true, takes: true, only: [], ...(is ? {} : { doubt: true as const }) };
+  }
   const parts = name.split('.');
   // The nearest rule counts, from the address itself upwards.
   for (let i = 0; i < parts.length - 1; i++) {

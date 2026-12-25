@@ -27,12 +27,28 @@ export function readAddress(typed: string): Read {
   if (/^[\d.]+$/.test(host) || host.startsWith('['))
     return no('That is the number of a machine. A website has a name.');
   if (!host.includes('.')) return no('Keep going. A web address has a dot in it.');
+  // Nobody but GitHub runs github.com. Whoever writes github.com/someone means that person, and only they can have the
+  // page someone.github.io.
+  if (/^(www\.)?github\.com$/.test(host) && url.pathname.length > 1) {
+    const account = accountIn(url.pathname);
+    if (!account) return no('That is a page of GitHub itself. Write the address of an account, github.com/someone.');
+    return { name: `${account}.github.io`, shown: `${account}.github.io`, odd: false, why: '' };
+  }
   // The address with www in front is the same website for people, so it is the same one here.
   const name = host.replace(/^www\.(?=[^.]+\.)/, '');
   if (!valid(name)) return no('That is not a web address.');
   if (isEnding(name)) return no('That is only the end of an address. Many websites share it, and nobody runs it.');
   const shown = name.split('.').map(toLetters).join('.');
   return { name, shown, odd: shown.split('.').some(looksLikeAnother), why: '' };
+}
+
+/** Pages of GitHub that stand where an account could stand. */
+const NOBODY =
+  /^(about|apps|collections|contact|customer-stories|enterprise|explore|features|login|marketplace|orgs|pricing|readme|search|security|settings|site|sponsors|topics|trending|users)$/;
+/** The account in the path of an address on GitHub, or nothing. */
+export function accountIn(path: string): string {
+  const account = path.split('/')[1]?.toLowerCase() ?? '';
+  return /^[a-z0-9]([a-z0-9-]{0,37}[a-z0-9])?$/.test(account) && !NOBODY.test(account) ? account : '';
 }
 
 /** Places under which others have their websites. */

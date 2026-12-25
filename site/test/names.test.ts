@@ -70,3 +70,11 @@ describe('names that look like others', () => {
       expect(mistakenFor(s), s).toBe('');
   });
 });
+
+it('the address of an account on GitHub is the page of that account, and never GitHub itself', () => {
+  for (const s of ['github.com/Tj', 'https://github.com/tj/', 'https://www.github.com/tj/commander.js?tab=readme'])
+    expect(readAddress(s).name, s).toBe('tj.github.io');
+  for (const s of ['github.com/sponsors/tj', 'github.com/-x', 'https://github.com/features'])
+    expect(readAddress(s).name, s).toBe('');
+  expect(readAddress('github.com.evil.example/tj').name).toBe('github.com.evil.example');
+});

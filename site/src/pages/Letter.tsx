@@ -207,7 +207,7 @@ const ENCLOSED = [
   [
     '/many',
     'For everybody behind your project',
-    'Give your package.json. It finds the websites of the people who wrote those packages, and shares a sum between them. One signature. What nobody collects, you take back.',
+    'Give your package.json. It finds the websites of the people who wrote those packages, and shares a sum between them, twenty letters with one signature. What nobody collects, you take back the same way.',
     'Thank them',
   ],
   [
@@ -255,6 +255,10 @@ const WHY = [
   [
     'use a sponsor page?',
     'If they have one, use it. Most people who write the small packages have none. Here you can send first, and they decide later.',
+  ],
+  [
+    'fund a project that has not joined yet?',
+    'There are services for that, mostly for code on GitHub, and one of their servers says who the owner is. Here any website will do, a contract reads the certificate by itself, and as long as nobody has come you can take the money back.',
   ],
   [
     'put an account in stellar.toml?',

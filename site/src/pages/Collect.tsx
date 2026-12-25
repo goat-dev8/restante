@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import type { Outcome, Stage } from '../lib/claim';
-import { asAddress, someShop } from '../lib/names';
+import { accountIn, asAddress, someShop } from '../lib/names';
 import { onGithub } from '../lib/notice';
 import type { Papers } from '../lib/papers';
 import type { Claiming } from '../lib/pocket';
@@ -223,7 +223,24 @@ export default function Collect() {
                 <a href={`/practice/collect?for=${someShop()}`}>Be the owner of one in the practice office</a>.
               </p>
             )}
-            {typed.trim() && !name && <p>Keep going. It looks like example.com.</p>}
+            {typed.trim() && !name && (
+              <p>
+                Keep going. It looks like example.com.
+                {accountIn(`/${typed.trim().replace(/^@/, '')}`) && (
+                  <>
+                    {' '}
+                    Or is that your name on GitHub?{' '}
+                    <button
+                      type="button"
+                      className="quiet"
+                      onClick={() => setTyped(`${accountIn(`/${typed.trim().replace(/^@/, '')}`)}.github.io`)}
+                    >
+                      Look for {accountIn(`/${typed.trim().replace(/^@/, '')}`)}.github.io
+                    </button>
+                  </>
+                )}
+              </p>
+            )}
             {name && !mine && !now.why && <p>Looking through the pigeonholes.</p>}
             {mine && (
               <>

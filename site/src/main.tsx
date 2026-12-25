@@ -19,6 +19,7 @@ const Collect = lazy(() => import('./pages/Collect'));
 const Sent = lazy(() => import('./pages/Sent'));
 const One = lazy(() => import('./pages/One'));
 const Many = lazy(() => import('./pages/Many'));
+const RoundPage = lazy(() => import('./pages/Round'));
 const Invoice = lazy(() => import('./pages/Invoice'));
 const CardPage = lazy(() => import('./pages/CardPage'));
 
@@ -117,6 +118,7 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="/sent" element={<Sent />} />
                 <Route path="/letter/:name/:number" element={<One />} />
                 <Route path="/many" element={<Many />} />
+                <Route path="/round" element={<RoundPage />} />
                 <Route path="/invoice" element={<Invoice />} />
                 <Route path="/card" element={<CardPage />} />
                 <Route path="*" element={<Lost />} />

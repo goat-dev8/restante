@@ -86,3 +86,8 @@
 .ledger .is-done td {
   color: var(--moss);
 }
+.many__sums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}

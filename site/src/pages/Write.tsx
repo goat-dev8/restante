@@ -132,7 +132,7 @@ export function Write() {
   // Somebody runs it here, and somebody else says so too.
   const torn = !!seen?.site?.record?.next;
   // Nothing can be posted until every question has its answer. No answer is not a yes.
-  const good = !!seen?.site && !!seen.known?.exists && (seen.known.takes || claimed);
+  const good = !!seen?.site && !!seen.known?.exists && !seen.known.doubt && (seen.known.takes || claimed);
   const ready =
     !!name &&
     d.value > 0 &&

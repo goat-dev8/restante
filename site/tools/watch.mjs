@@ -40,12 +40,15 @@ const found = await Promise.all(
       return `${site}: SOMEBODY ELSE HAS SHOWN PAPERS. ${r.next} takes over on ${day(r.at)} UTC. If that is not you, object on the Collect page, repair the website, and show fresh papers.`;
     const box = boxOf(net, at.counter, site);
     const state = await me.ask(box, 'state').catch(() => null);
-    const letters = state
-      ? (await me.ask(box, 'letters', v.none(), v.u32(20))).filter(([, l]) => !l.back && l.round === state.round)
-      : [];
-    const waits = letters.length
-      ? ` ${letters.length === 20 ? 'At least 20 letters wait' : letters.length === 1 ? 'One letter waits' : `${letters.length} letters wait`} for papers.`
-      : '';
+    let letters = 0;
+    // Each page of twenty letters knows the one before it.
+    for (let next, more = !!state; more;) {
+      const page = await me.ask(box, 'letters', next == null ? v.none() : v.u64(next), v.u32(20));
+      letters += page.filter(([, l]) => !l.back && l.round === state.round).length;
+      next = page.at(-1)?.[1].prev;
+      more = page.length === 20 && next != null;
+    }
+    const waits = letters ? ` ${letters === 1 ? 'One letter waits' : `${letters} letters wait`} for papers.` : '';
     if (!r || !r.proved) return waits && `${site}: nobody runs it here.${waits}`;
     const left = Math.floor((Number(r.proved) + 90 * DAY - now) / DAY);
     if (left < 0)

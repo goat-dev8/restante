@@ -72,7 +72,7 @@ export function Wallets({ onClose }: { onClose: () => void }) {
               <button
                 type="button"
                 onClick={() => void take(k)}
-                disabled={!!busy}
+                disabled={busy === k}
                 aria-current={purse.kind === k || undefined}
               >
                 <b>{NAMES[k][0]}</b>

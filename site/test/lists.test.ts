@@ -2,7 +2,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { forget, keep, posted, type Posted } from '../src/lib/drawer';
 import { notice } from '../src/lib/notice';
-import { alreadyOut, homeOf, readAmount, readTable, share } from '../src/lib/round';
+import {
+  alreadyOut,
+  homeOf,
+  movedTo,
+  type Person,
+  readAmount,
+  readRound,
+  readTable,
+  roundLink,
+  share,
+} from '../src/lib/round';
 
 const shelf = new Map<string, string>();
 vi.stubGlobal('localStorage', {
@@ -65,22 +75,19 @@ describe('a table of websites', () => {
     expect(r.rows.map((x) => x.name)).toEqual(['example.org']);
     expect(r.left[0]!.why).toContain('without a comma');
   });
-  it('gives nothing to those for whom no cent is left', () => {
-    const many = new Map(Array.from({ length: 150 }, (_, i) => [`s${i}.example`, ['x']]));
-    const rows = share(1, many);
-    expect([rows.length, Math.min(...rows.map((r) => r.amount))]).toEqual([100, 0.01]);
-  });
+  const people = (l: Record<string, string[]>): Person[] =>
+    Object.entries(l).map(([site, p]) => ({ site, packages: p.map((name) => ({ name, repo: '' })) }));
   it('shares a sum to the cent', () => {
-    const rows = share(
-      10,
-      new Map([
-        ['a.example', ['x']],
-        ['b.example', ['y', 'z']],
-        ['c.example', ['1', '2', '3', '4']],
-      ]),
-    );
+    const rows = share(10, people({ 'a.example': ['x'], 'b.example': ['y', 'z'], 'c.example': ['1', '2', '3', '4'] }));
     expect(rows.map((r) => r.amount)).toEqual([3.34, 3.33, 3.33]);
     expect(rows[2]!.note).toBe('Thank you for 1, 2, 3 and 1 more');
+  });
+  it('gives as many as it reaches so much that it is worth coming for', () => {
+    const many = people(Object.fromEntries(Array.from({ length: 138 }, (_, i) => [`s${i}.example`, ['x']])));
+    expect(share(10, many, 1)).toHaveLength(10);
+    expect(share(10, many, 3).map((r) => r.amount)).toEqual([3.34, 3.33, 3.33]);
+    expect(share(1, many).map((r) => r.amount)).toEqual(Array(100).fill(0.01));
+    expect(share(0.5, many, 1)).toEqual([]);
   });
 });
 
@@ -121,15 +128,18 @@ describe('a list that stopped in the middle', () => {
 
 describe('the people behind a package', () => {
   it('are found on their own website first, and else at the account where the code is', () => {
-    expect(homeOf({ homepage: 'https://axios-http.com' })).toBe('axios-http.com');
+    expect(homeOf({ homepage: 'https://axios-http.com' })).toEqual({ site: 'axios-http.com', repo: '' });
     expect(
       homeOf({
         homepage: 'https://github.com/npm/node-semver#readme',
         repository: { url: 'git+https://github.com/npm/node-semver.git' },
       }),
-    ).toBe('npm.github.io');
-    expect(homeOf({ repository: 'github:Someone/thing' })).toBe('someone.github.io');
-    expect(homeOf({ repository: { url: 'git@github.com:some-one/thing.git' } })).toBe('some-one.github.io');
+    ).toEqual({ site: 'npm.github.io', repo: 'npm/node-semver' });
+    expect(homeOf({ repository: 'github:Someone/thing' })?.site).toBe('someone.github.io');
+    expect(homeOf({ repository: { url: 'git@github.com:some-one/thing.git' } })).toEqual({
+      site: 'some-one.github.io',
+      repo: 'some-one/thing',
+    });
   });
   it('are never strangers who only have a similar address', () => {
     for (const url of [
@@ -139,16 +149,42 @@ describe('the people behind a package', () => {
       'https://github.com/sponsors/ann',
       'https://github.com/orgs/acme/projects',
     ])
-      expect(homeOf({ repository: { url } }), url).toBe('');
-    expect(homeOf({ repository: 'acme/thing' })).toBe('acme.github.io');
-    expect(homeOf({ repository: { url: 'ssh://git@github.com/acme/thing.git' } })).toBe('acme.github.io');
-    expect(homeOf({ repository: { url: 'git://github.com/acme/thing.git' } })).toBe('acme.github.io');
+      expect(homeOf({ repository: { url } }), url).toBe(null);
+    expect(homeOf({ repository: 'acme/thing' })?.site).toBe('acme.github.io');
+    expect(homeOf({ repository: { url: 'ssh://git@github.com/acme/thing.git' } })?.site).toBe('acme.github.io');
+    expect(homeOf({ repository: { url: 'git://github.com/acme/thing.git' } })?.site).toBe('acme.github.io');
   });
   it('are nobody when the package does not say', () => {
-    expect(homeOf({})).toBe('');
+    expect(homeOf({})).toBe(null);
     expect(homeOf({ homepage: 'https://www.npmjs.com/package/x', repository: { url: 'https://gitlab.com/a/b' } })).toBe(
-      '',
+      null,
     );
+  });
+  it('are followed when their code has moved', () => {
+    const code = (site: string, ...repos: string[]): Person => ({
+      site: `${site}.github.io`,
+      packages: repos.map((repo) => ({ name: repo.split('/')[1]!, repo })),
+    });
+    const l = [code('old', 'old/signature', 'old/other'), code('new', 'new/thing')];
+    const after = movedTo(l, 'old/signature', 'new');
+    expect(after.map((p) => [p.site, p.packages.map((x) => x.repo)])).toEqual([
+      ['new.github.io', ['new/thing', 'new/signature']],
+      ['old.github.io', ['old/other']],
+    ]);
+    // Nobody is left at an old name once all of the code has moved.
+    expect(movedTo([code('old', 'old/a')], 'old/a', 'new').map((p) => p.site)).toEqual(['new.github.io']);
+  });
+});
+
+describe('one link for a whole round', () => {
+  it('says which letters, and nothing else gets in', () => {
+    const l = [
+      { name: 'someone.github.io', number: '18446744073709551615' },
+      { name: 'a.example', number: '7' },
+    ];
+    expect(readRound(`#${roundLink(l)}`)).toEqual(l);
+    expect(readRound('#A.example~7,a.example,a.example~x!,<b>~7,https://a.example~7,,a.example~7')).toEqual([l[1]]);
+    expect(readRound('')).toEqual([]);
   });
 });
 

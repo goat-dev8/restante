@@ -36,7 +36,8 @@ import { shelf, world } from './world';
 export type Rule = { site: string; limit: number; every: number; proved: boolean };
 export type Line = Rule & { left: number };
 /** What this browser remembers of a card: where it is, and the key of its holder. */
-export type Card = { id: string; key: string; at: number };
+/** `given`: somebody else has made it, so only the key of it is ours. */
+export type Card = { id: string; key: string; at: number; given?: true };
 
 const SHELF = shelf('cards');
 export const cards = (): Card[] => {
@@ -53,7 +54,8 @@ export function adopt(id: string, key: string): Card {
   if (!StrKey.isValidContract(id)) throw new No('That is not a card. It starts with C and has 56 letters.');
   if (!StrKey.isValidEd25519SecretSeed(key))
     throw new No('That is not the key of a card. It starts with S and has 56 letters.');
-  const card = { id, key, at: Date.now() };
+  const mine = cards().find((c) => c.id === id && !c.given);
+  const card: Card = { id, key, at: Date.now(), ...(mine ? {} : { given: true }) };
   // The owner may have given the same card a new key.
   write([card, ...cards().filter((c) => c.id !== id)]);
   return card;

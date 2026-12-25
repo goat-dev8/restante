@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { forget, keep, posted, type Posted } from '../lib/drawer';
-import { clock, cut, seeTx } from '../lib/world';
+import { clock, cut, money, seeTx } from '../lib/world';
 import { inWords } from '../lib/words';
 import { Small } from '../paper/Small';
 import { usePurse } from '../purse';
@@ -10,6 +10,8 @@ import './sent.css';
 import { Tell } from './Tell';
 
 type State = 'On its way' | 'Not sent' | 'Held' | 'Asleep' | 'Collected' | 'Delivered' | 'Returned';
+/** The porter brings so many back with one signature. */
+const BAG = 20;
 const key = (p: Posted) => `${p.tx}/${p.name}/${p.index ?? 0}`;
 
 /** The cabinet behind the counter, with the letters of this wallet. What it says is read from the network. */
@@ -18,6 +20,7 @@ export default function Sent() {
   const [states, setStates] = useState<Record<string, State>>({});
   const [busy, setBusy] = useState('');
   const [why, setWhy] = useState('');
+  const [sure, setSure] = useState(false);
   const purse = usePurse();
   const { id } = purse;
   const look = useCallback(async () => {
@@ -79,6 +82,36 @@ export default function Sent() {
     await look().catch(() => {});
     setBusy('');
   };
+  /** Those that can come back today, with the wallet that is in use. */
+  const mine = list.filter(
+    (p) => states[key(p)] === 'Held' && !(p.firm! > Date.now()) && (!p.from || p.from === id) && p.number !== null,
+  );
+  const allBack = async () => {
+    setSure(false);
+    setWhy('');
+    let stay = 0;
+    try {
+      const { recallMany } = await import('../lib/post');
+      const who = await purse.open();
+      for (let i = 0; i < mine.length; i += BAG) {
+        setBusy(`${Math.min(i + BAG, mine.length)} of ${mine.length}`);
+        const bag = mine.slice(i, i + BAG);
+        const r = await recallMany(
+          who,
+          bag.map((p) => ({ name: p.name, number: p.number! })),
+        );
+        for (const [k, p] of bag.entries())
+          if (r.value[k]) keep({ ...p, back: r.tx, returned: Date.now() });
+          else stay++;
+      }
+      if (stay) setWhy(`${stay} stayed where they are, because their websites have an owner now.`);
+    } catch (e) {
+      setWhy(inWords(e, 'box'));
+    }
+    purse.look();
+    await look().catch(() => {});
+    setBusy('');
+  };
   return (
     <main className="cabinet">
       <div className="cabinet__top">
@@ -87,6 +120,24 @@ export default function Sent() {
           <Link className="label is-red" to="/">
             Write an envelope
           </Link>
+        )}
+        {mine.length > 1 && !sure && (
+          <button type="button" className="label" onClick={() => setSure(true)} disabled={!!busy}>
+            {busy.includes(' of ') ? `Bringing back ${busy}` : `Take all ${mine.length} back`}
+          </button>
+        )}
+        {sure && (
+          <p className="cabinet__sure">
+            {money(mine.reduce((n, p) => n + p.amount, 0))} comes back to you, with{' '}
+            {mine.length <= BAG ? 'one signature' : `${Math.ceil(mine.length / BAG)} signatures`}. Whoever you have told
+            will find nothing.{' '}
+            <button type="button" className="quiet" onClick={() => setSure(false)}>
+              Leave it there
+            </button>{' '}
+            <button type="button" className="quiet" onClick={() => void allBack()}>
+              Take it back
+            </button>
+          </p>
         )}
         {why && (
           <p className="cabinet__why" role="alert">

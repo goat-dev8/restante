@@ -101,7 +101,13 @@ export function Remark({
         .
       </p>
     );
-  if (!read.name) return <p className={read.why.startsWith('Keep') ? '' : 'no'}>{read.why}</p>;
+  if (!read.name)
+    return (
+      <p className={read.why.startsWith('Keep') ? '' : 'no'}>
+        {read.why}
+        {read.why.startsWith('Keep') && ' For somebody on GitHub, write github.com/ and their name.'}
+      </p>
+    );
   const { name, shown, odd } = read as Extract<typeof read, { shown: string }>;
   if (odd)
     return bad(
@@ -113,6 +119,15 @@ export function Remark({
     return bad(
       'Cannot deliver',
       `${shown} takes certificates only from ${seen.known.only.join(', ') || 'nobody'}, so its owner could not collect this.`,
+    );
+  if (seen?.known?.doubt)
+    return (
+      <p className="no">
+        GitHub did not say whether there is an account with the page {shown}. It answers 60 questions an hour.{' '}
+        <button type="button" className="quiet" onClick={onRetry}>
+          Ask again
+        </button>
+      </p>
     );
   if (seen?.known === null || seen?.site === null)
     return (
@@ -149,6 +164,11 @@ export function Remark({
           {claimed
             ? 'The owner has shown their papers here. Money is theirs at once, and cannot be taken back.'
             : 'Nobody has collected here yet. The money waits in the account of the website, and you can take it back.'}
+        </p>
+      )}
+      {/github\.com/i.test(typed) && (
+        <p className="fine">
+          On GitHub that is the page {shown}. Only whoever has this account can put anything on it.
         </p>
       )}
       {seen.toml && !(like && !sure) && (

@@ -6,6 +6,7 @@ import { look } from '../lib/check';
 import type { Sample } from '../lib/pdf';
 import { ageOf, type Age } from '../lib/age';
 import type { Bill } from '../lib/bills';
+import type { Site } from '../lib/post';
 import { asAddress, someShop } from '../lib/names';
 import { base, cut, live, money, seeTx, practice } from '../lib/world';
 import { inWords } from '../lib/words';
@@ -87,6 +88,7 @@ function Check({ given }: { given: File_ | null }) {
   const [file, setFile] = useState<File_ | null>(null);
   const [found, setFound] = useState<Bill[] | null>(null);
   const [why, setWhy] = useState('');
+  const [paid, setPaid] = useState('');
   const latest = useRef(0);
   const ask = async (given: Promise<File_>) => {
     const turn = ++latest.current;
@@ -160,7 +162,13 @@ function Check({ given }: { given: File_ | null }) {
                 </div>
               )}
               {found?.map((b) => (
-                <Answer key={b.site} b={b} file={file} again={() => void ask(Promise.resolve(file))} />
+                <Answer
+                  key={b.site}
+                  b={b}
+                  file={file}
+                  tx={paid}
+                  again={(tx = '') => (setPaid(tx), void ask(Promise.resolve(file)))}
+                />
               ))}
             </motion.div>
           )}
@@ -170,29 +178,42 @@ function Check({ given }: { given: File_ | null }) {
   );
 }
 
-function Answer({ b, file, again }: { b: Bill; file: File_; again: () => void }) {
+function Answer({
+  b,
+  file,
+  tx,
+  again,
+}: {
+  b: Bill;
+  file: File_;
+  /** The payment, if it was made here just now. */
+  tx: string;
+  again: (tx?: string) => void;
+}) {
   const purse = usePurse();
   const [age, setAge] = useState<Age | null>(null);
   const [busy, setBusy] = useState(false);
-  const [tx, setTx] = useState('');
   const [why, setWhy] = useState('');
   const [wallets, setWallets] = useState(false);
+  /** Who runs the website today. It may have changed hands since this invoice was registered. */
+  const [site, setSite] = useState<Site | null>(null);
+  useEffect(() => void import('../lib/post').then((m) => m.lookAt(b.site)).then(setSite, () => {}), [b.site]);
   /** The one who looks at it may be the one who sent it. */
-  const [mine, setMine] = useState(false);
-  useEffect(() => {
-    if (purse.id)
-      void import('../lib/post')
-        .then((m) => m.lookAt(b.site))
-        .then(
-          (s) => setMine(s.keeper === purse.id),
-          () => {},
-        );
-  }, [b.site, purse.id]);
+  const mine = !!purse.id && site?.keeper === purse.id;
+  const until = site?.record?.next ? day(Number(site.record.at) * 1000) : '';
+  const nobody = !!site && !site.keeper;
   useEffect(() => void ageOf(b.site).then(setAge, () => {}), [b.site]);
   // Only a person can say whether this name is the one they deal with. Until they have, nothing here says "real".
   const [sure, setSure] = useState(false);
   const seen = look(b.site);
-  const doubt = seen.no || seen.careful;
+  const doubt =
+    seen.no ||
+    seen.careful ||
+    (b.state === 'open' && until
+      ? `Two people say that they run ${b.site}. Somebody may have broken into it. That is settled on ${until}, so do not pay before.`
+      : b.state === 'open' && nobody
+        ? `Nobody has shown fresh papers for ${b.site}, so nobody can be paid there now. Ask them.`
+        : '');
   const short = b.amount > (purse.dollars ?? (live ? Infinity : 115));
   const pay = async () => {
     if (live && !purse.id) return setWallets(true);
@@ -200,9 +221,9 @@ function Answer({ b, file, again }: { b: Bill; file: File_; again: () => void })
     setWhy('');
     try {
       const { payBill } = await import('../lib/bills');
-      setTx((await payBill(await purse.open(b.amount), b.site, file.print)).tx);
+      const { tx } = await payBill(await purse.open(b.amount), b.site, file.print);
       purse.look();
-      again();
+      again(tx);
     } catch (e) {
       setWhy(inWords(e, 'invoice'));
     }
@@ -262,11 +283,16 @@ function Answer({ b, file, again }: { b: Bill; file: File_; again: () => void })
         {b.state === 'open' && sure && <p>The money goes to whoever runs {b.site}, and to nobody else.</p>}
         {b.state === 'paid' && (
           <p>
-            Paid by {cut(b.by!, 5, 5)} on {day(b.when!)}. {tx && <a href={seeTx(tx)}>See it on Stellar</a>}
+            Paid by {b.by === purse.id ? 'you' : cut(b.by!, 5, 5)} on {day(b.when!)}.{' '}
+            {tx && (
+              <a href={seeTx(tx)} target="_blank" rel="noreferrer">
+                See it on Stellar
+              </a>
+            )}
           </p>
         )}
         {b.state === 'withdrawn' && <p>The website took it back on {day(b.when!)}. Do not pay it.</p>}
-        {b.state === 'open' && sure && b.dollars && (
+        {b.state === 'open' && sure && b.dollars && !nobody && (
           <button type="button" className="label is-red" onClick={() => void pay()} disabled={busy || short}>
             {busy ? 'Paying' : `Pay ${b.site} ${money(b.amount)}`}
           </button>
