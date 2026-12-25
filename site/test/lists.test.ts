@@ -178,7 +178,7 @@ describe('what the owner is told', () => {
     const n = notice(l);
     expect(n.subject).toBe('$1,250.50 in test dollars for a.example: Invoice 7');
     expect(n.body).toContain('worth nothing');
-    expect(notice({ ...l, name: 'somebody.github.io' }).body).toContain('make a repository with exactly that name');
+    expect(notice({ ...l, name: 'somebody.github.io' }).body).toContain('a repository with exactly that name');
     expect(n.body).toContain('https://here.example/letter/a.example/4');
     expect(n.body).toContain('Nobody will ask you for a password');
     expect(n.body).not.toContain('cannot take it back');

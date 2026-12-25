@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 
 import type { Outcome, Stage } from '../../lib/claim';
-import { clock, cut, money, practice, seeAccount, seeContract, seeTx, world } from '../../lib/world';
+import { clock, cut, money, practice, seeAccount, seeContract, seeTx, source, world } from '../../lib/world';
 
 const STAGES: [Stage, string][] = [
   ['look', 'Let’s Encrypt looks at your website'],
@@ -35,6 +35,13 @@ export function Stages({ stage }: { stage: Stage }) {
     </>
   );
 }
+
+/** Opens a public question at the code, with what can be checked already in it. The rest is theirs to write. */
+const say = (name: string, tx?: string) =>
+  `${source}/issues/new?${new URLSearchParams({
+    title: `Collecting for ${name}`,
+    body: `Website: ${name}\n${tx ? `Transaction: ${seeTx(tx)}\n` : ''}\nWhat was not clear, or did not work:\n\n`,
+  })}`;
 
 /** What came of it, and what to do next. */
 export function Done({ o, name, then }: { o: Outcome; name: string; then: string | null }) {
@@ -78,6 +85,15 @@ export function Done({ o, name, then }: { o: Outcome; name: string; then: string
           Open the account
         </Link>
       </div>
+      {!practice && source && (
+        <p className="fine">
+          Was something not clear, or slower than it should be?{' '}
+          <a href={say(name, o.tx)} target="_blank" rel="noreferrer">
+            Say so on GitHub
+          </a>
+          . It is public.
+        </p>
+      )}
     </>
   );
 }

@@ -41,24 +41,37 @@ export default function Invoice() {
   );
 }
 
-function Drop({ onFile, title, children }: { onFile: (f: File_) => void; title: string; children?: ReactNode }) {
+const read = async (name: string, file: Blob): Promise<File_> => ({
+  name,
+  print: await (await import('../lib/bills')).printOf(file),
+});
+
+/** Hands on the file at once, before it is read. A small one may be read before a large one that was chosen earlier. */
+function Drop({
+  onFile,
+  title,
+  children,
+}: {
+  onFile: (f: Promise<File_>) => void;
+  title: string;
+  children?: ReactNode;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
-  const take = async (f?: File) =>
-    f && onFile({ name: f.name, print: await (await import('../lib/bills')).printOf(f) });
+  const take = (f?: File) => f && onFile(read(f.name, f));
   return (
     <div
       className={`tray ${over ? 'is-over' : ''}`}
       onDragOver={(e) => (e.preventDefault(), setOver(true))}
       onDragLeave={() => setOver(false)}
-      onDrop={(e) => (e.preventDefault(), setOver(false), void take(e.dataTransfer.files[0]))}
+      onDrop={(e) => (e.preventDefault(), setOver(false), take(e.dataTransfer.files[0]))}
     >
       <button type="button" className="label is-red" onClick={() => input.current?.click()}>
         {title}
       </button>
       <p>or drop it here. The file stays in your browser. Only its fingerprint is compared.</p>
       {children}
-      <input ref={input} type="file" hidden onChange={(e) => (void take(e.target.files?.[0]), (e.target.value = ''))} />
+      <input ref={input} type="file" hidden onChange={(e) => (take(e.target.files?.[0]), (e.target.value = ''))} />
     </div>
   );
 }
@@ -75,12 +88,15 @@ function Check({ given }: { given: File_ | null }) {
   const [found, setFound] = useState<Bill[] | null>(null);
   const [why, setWhy] = useState('');
   const latest = useRef(0);
-  const ask = async (f: File_) => {
+  const ask = async (given: Promise<File_>) => {
     const turn = ++latest.current;
-    setFile(f);
+    setFile(null);
     setFound(null);
     setWhy('');
     try {
+      const f = await given;
+      if (turn !== latest.current) return;
+      setFile(f);
       const bills = await (await import('../lib/bills')).whoSent(f.print);
       // An answer about another file, which came late, must not stand under this one.
       if (turn === latest.current) setFound(bills);
@@ -88,11 +104,8 @@ function Check({ given }: { given: File_ | null }) {
       if (turn === latest.current) setWhy(inWords(e, 'invoice'));
     }
   };
-  useEffect(() => void (given && ask(given)), [given]);
-  const sample = async (n: string) => {
-    const b = await (await fetch(`/samples/${n}`)).blob();
-    await ask({ name: n, print: await (await import('../lib/bills')).printOf(b) });
-  };
+  useEffect(() => void (given && ask(Promise.resolve(given))), [given]);
+  const sample = (n: string) => ask(fetch(`/samples/${n}`).then(async (r) => read(n, await r.blob())));
   return (
     <>
       <h1>Did they really send this?</h1>
@@ -122,6 +135,7 @@ function Check({ given }: { given: File_ | null }) {
         )}
       </Drop>
       <div className="desk__say" role="status">
+        {!file && why && <p className="no">{why}</p>}
         <AnimatePresence mode="wait">
           {file && (
             <motion.div
@@ -146,7 +160,7 @@ function Check({ given }: { given: File_ | null }) {
                 </div>
               )}
               {found?.map((b) => (
-                <Answer key={b.site} b={b} file={file} again={() => void ask(file)} />
+                <Answer key={b.site} b={b} file={file} again={() => void ask(Promise.resolve(file))} />
               ))}
             </motion.div>
           )}
@@ -279,6 +293,12 @@ function Register({ onShow }: { onShow: (f: File_) => void }) {
     return () => clearTimeout(wait);
   }, [site]);
   const [made, setMade] = useState<Sample | null>(null);
+  const latest = useRef<Promise<File_>>(undefined);
+  const take = async (given: Promise<File_>) => {
+    latest.current = given;
+    const f = await given.catch(() => null);
+    if (latest.current === given && f) setFile(f);
+  };
   const sample = async (s: Sample): Promise<File_> => {
     const [{ sampleInvoice }, { printOf }] = await Promise.all([import('../lib/pdf'), import('../lib/bills')]);
     return { name: `invoice-${s.number}.pdf`, print: await printOf(sampleInvoice(s)) };
@@ -386,7 +406,7 @@ function Register({ onShow }: { onShow: (f: File_) => void }) {
           )}
         </p>
       )}
-      <Drop title={file ? 'Choose another file' : 'Choose the invoice'} onFile={setFile}>
+      <Drop title={file ? 'Choose another file' : 'Choose the invoice'} onFile={(f) => void take(f)}>
         {file && (
           <p>
             <b>{file.name}</b>

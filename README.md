@@ -22,7 +22,7 @@ cd site && npm ci && npm run dev        # http://localhost:4300
 
 1. Give your `package.json` to [Many at once](https://restante-post.vercel.app/many). It finds the websites of the people behind your packages, or the GitHub page of the account where the code is, and shares a sum between them with one signature. Or write one address on the envelope and press **Post it**. The page makes a test wallet for you, which takes about 20 seconds the first time.
 2. Under **Sent**, take back what nobody has collected.
-3. Be the owner of a real website. A free GitHub page is enough: open **Collect**, write `your-name.github.io`, press **Get my papers**, and commit the file that opens. The page sees by itself when it is there. The certificate comes from Let's Encrypt and goes from your browser to the contract. Nothing of ours is in between.
+3. Be the owner of a real website. A free GitHub page is enough: open `https://restante-post.vercel.app/collect?for=YOUR-NAME.github.io`, press **Get my papers**, and commit the file that opens on GitHub. If you have no page there yet, the first button makes one. The rest goes by itself, in about two minutes. The certificate comes from Let's Encrypt and goes from your browser to the contract. Nothing of ours is in between.
 4. Scroll down to **Try to cheat the clerk**. Three buttons take a real public certificate to the live contract, and it refuses each for its own reason. We have also sent the three as transactions, linked below.
 
 **Our own first letter.** [goat-dev8.github.io](https://goat-dev8.github.io) is a page of ours, so that we could try both sides with a real certificate from Let's Encrypt. We sent the money and we collected it. Nobody else has claimed a website yet.

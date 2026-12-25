@@ -55,6 +55,19 @@ test('a late answer about one invoice never stands under another', async ({ page
   await expect(page.locator('.answer .rubber')).toHaveText('Not registered');
 });
 
+test('the file that was chosen last counts, and not the one that was read last', async ({ page }) => {
+  await page.goto('/invoice');
+  await page.route('**/samples/invoice-1042.pdf', async (route) => {
+    await new Promise((r) => setTimeout(r, 3000));
+    return route.continue();
+  });
+  await page.getByRole('button', { name: 'one that is registered' }).click();
+  await page.getByRole('button', { name: /another account/ }).click();
+  await expect(page.getByText('Not registered')).toBeVisible();
+  await page.waitForTimeout(6000);
+  await expect(page.locator('.answer .rubber')).toHaveText('Not registered');
+});
+
 test('a long list that breaks in the middle never pays anybody twice', async ({ page }) => {
   await page.goto('/practice/many');
   const run = Date.now().toString(36);

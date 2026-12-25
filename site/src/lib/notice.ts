@@ -13,7 +13,7 @@ export function notice(l: { name: string; amount: number; note: string; number: 
   const dollars = live ? money(l.amount) : `${money(l.amount)} in test dollars`;
   const trial = live ? '' : '\nThis is a trial on the test network of Stellar. The dollars in it are worth nothing.\n';
   const page = onGithub(l.name)
-    ? `\nIf you have no page at ${l.name} yet, make a repository with exactly that name. Only you can.\n`
+    ? `\nOn GitHub that is one file that you commit. The page fills it in, and it takes about two minutes. If you have no page at ${l.name} yet, it helps you to make a repository with exactly that name. Only you can.\n`
     : '';
   return {
     link,

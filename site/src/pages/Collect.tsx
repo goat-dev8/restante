@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 
 import type { Outcome, Stage } from '../lib/claim';
 import { asAddress, someShop } from '../lib/names';
+import { onGithub } from '../lib/notice';
 import type { Papers } from '../lib/papers';
 import type { Claiming } from '../lib/pocket';
 import { clock, cut, live, money, practice, seeAccount, span, world } from '../lib/world';
@@ -46,6 +47,8 @@ export default function Collect() {
   const [wallets, setWallets] = useState(false);
   const purse = usePurse();
   const name = asAddress(now.at === 'slip' ? typed : now.at === 'proof' ? now.c.name : now.name);
+  // Pages on GitHub have no server of their own.
+  const github = onGithub(name);
 
   const count = useCallback(async (n: string) => {
     const p = await import('../lib/post');
@@ -315,7 +318,7 @@ export default function Collect() {
                         ? 'I run this site, and I want to show my papers'
                         : 'Show my papers'}
                   </summary>
-                  {!practice && (
+                  {!practice && !github && (
                     <div className="two" role="group" aria-label="Where the certificate comes from">
                       <button type="button" aria-pressed={way === 'browser'} onClick={() => setWay('browser')}>
                         Make one here
@@ -354,7 +357,7 @@ export default function Collect() {
                         Show practice papers
                       </button>
                     </>
-                  ) : way === 'browser' ? (
+                  ) : way === 'browser' || github ? (
                     <>
                       <label className="tick">
                         <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
@@ -368,7 +371,8 @@ export default function Collect() {
                       </label>
                       <p className="fine">
                         The key of that certificate is made in this browser, cannot be copied out of it, and is
-                        forgotten when you are done. If your company does not allow that, use the one on your server.
+                        forgotten when you are done.
+                        {!github && ' If your company does not allow that, use the one on your server.'}
                       </p>
                       <button
                         type="button"
