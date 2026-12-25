@@ -65,9 +65,20 @@ export function Wallets({ onClose }: { onClose: () => void }) {
           .filter((k) => !(live && k === 'test'))
           .map((k) => (
             <li key={k}>
-              <button type="button" onClick={() => void take(k)} disabled={!!busy} aria-current={purse.kind === k || undefined}>
+              <button
+                type="button"
+                onClick={() => void take(k)}
+                disabled={!!busy}
+                aria-current={purse.kind === k || undefined}
+              >
                 <b>{NAMES[k][0]}</b>
-                <span>{busy === k ? (k === 'test' ? 'Opening it. About 20 seconds' : 'Waiting for your wallet') : NAMES[k][1]}</span>
+                <span>
+                  {busy === k
+                    ? k === 'test'
+                      ? 'Opening it. About 20 seconds'
+                      : 'Waiting for your wallet'
+                    : NAMES[k][1]}
+                </span>
               </button>
             </li>
           ))}
@@ -79,8 +90,21 @@ export function Wallets({ onClose }: { onClose: () => void }) {
       )}
       {purse.kind === 'test' && (
         <>
-          <p>The key of a test wallet stays in this browser. If you clear it, the wallet is gone, and with it every website it keeps.</p>
-          {key ? <Copy text={key}>Key</Copy> : <button type="button" className="label" onClick={() => void import('../lib/purse').then((m) => setKey(m.testKey()))}>Show its key, to keep a copy</button>}
+          <p>
+            The key of a test wallet stays in this browser. If you clear it, the wallet is gone, and with it every
+            website it keeps.
+          </p>
+          {key ? (
+            <Copy text={key}>Key</Copy>
+          ) : (
+            <button
+              type="button"
+              className="label"
+              onClick={() => void import('../lib/purse').then((m) => setKey(m.testKey()))}
+            >
+              Show its key, to keep a copy
+            </button>
+          )}
         </>
       )}
       {purse.id && (

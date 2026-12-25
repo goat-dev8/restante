@@ -6,7 +6,16 @@
 // The program does not have to be trusted with anything else. If the page wants its money somewhere that is not on the
 // card, or more than is left for today, the card says no by itself. The holder needs no XLM: whoever settles the payment
 // for the page pays the fee.
-import { Account, authorizeEntry, hash, humanizeEvents, Keypair, Operation, rpc, TransactionBuilder } from '@stellar/stellar-sdk';
+import {
+  Account,
+  authorizeEntry,
+  hash,
+  humanizeEvents,
+  Keypair,
+  Operation,
+  rpc,
+  TransactionBuilder,
+} from '@stellar/stellar-sdk';
 
 import { boxOf, deployments, NETWORKS, v } from './lib.mjs';
 
@@ -17,7 +26,12 @@ if (!url || !CARD || !KEY) {
   process.exit(2);
 }
 const CHAINS = { 'stellar:testnet': 'testnet', 'stellar:pubnet': 'mainnet' };
-const REFUSALS = { 1: 'it pays dollars to websites and does nothing else', 2: 'the money would go somewhere that is not on it', 3: 'that is more than is left there now', 4: 'nobody has proved that website' };
+const REFUSALS = {
+  1: 'it pays dollars to websites and does nothing else',
+  2: 'the money would go somewhere that is not on it',
+  3: 'that is more than is left there now',
+  4: 'nobody has proved that website',
+};
 const pack = (o) => Buffer.from(JSON.stringify(o)).toString('base64');
 const unpack = (s) => (s ? JSON.parse(Buffer.from(s, 'base64').toString()) : null);
 
@@ -46,19 +60,37 @@ async function main() {
   const trial = await server.simulateTransaction(build());
   if (rpc.Api.isSimulationError(trial)) throw new Error(`The network refused this: ${trial.error.slice(0, 200)}`);
   const until = trial.latestLedger + Math.ceil((want.maxTimeoutSeconds ?? 60) / 5);
-  const auth = await Promise.all(trial.result.auth.map((e) => authorizeEntry(e, async (p) => ({ signatureScVal: v.bytes(holder.sign(hash(p.toXDR()))) }), until, net.passphrase)));
+  const auth = await Promise.all(
+    trial.result.auth.map((e) =>
+      authorizeEntry(
+        e,
+        async (p) => ({ signatureScVal: v.bytes(holder.sign(hash(p.toXDR()))) }),
+        until,
+        net.passphrase,
+      ),
+    ),
+  );
   const signed = build(auth);
   const checked = await server.simulateTransaction(signed);
   if (rpc.Api.isSimulationError(checked)) {
-    const said = humanizeEvents(checked.events).find((e) => e.contractId === CARD && /"type":"contract"/.test(JSON.stringify(e.topics)));
+    const said = humanizeEvents(checked.events).find(
+      (e) => e.contractId === CARD && /"type":"contract"/.test(JSON.stringify(e.topics)),
+    );
     const code = Number(/"code":(\d+)/.exec(JSON.stringify(said?.topics ?? ''))?.[1]);
     throw new Error(`The card says no: ${REFUSALS[code] ?? 'this key does not belong to it'}. Nothing has moved.`);
   }
   const transaction = rpc.assembleTransaction(signed, checked).build().toXDR();
 
-  const second = await fetch(url, { headers: { 'payment-signature': pack({ x402Version: 2, resource: ask.resource, accepted: want, payload: { transaction } }) } });
+  const second = await fetch(url, {
+    headers: {
+      'payment-signature': pack({ x402Version: 2, resource: ask.resource, accepted: want, payload: { transaction } }),
+    },
+  });
   const done = unpack(second.headers.get('payment-response'));
-  if (!second.ok) throw new Error(`The page did not accept it: ${second.status} ${done?.errorReason ?? (await second.text()).slice(0, 200)}`);
+  if (!second.ok)
+    throw new Error(
+      `The page did not accept it: ${second.status} ${done?.errorReason ?? (await second.text()).slice(0, 200)}`,
+    );
   console.error(`Paid with transaction ${done?.transaction}.`);
   console.log(await second.text());
 }

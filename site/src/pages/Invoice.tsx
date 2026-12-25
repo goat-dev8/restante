@@ -44,7 +44,8 @@ export default function Invoice() {
 function Drop({ onFile, title, children }: { onFile: (f: File_) => void; title: string; children?: ReactNode }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
-  const take = async (f?: File) => f && onFile({ name: f.name, print: await (await import('../lib/bills')).printOf(f) });
+  const take = async (f?: File) =>
+    f && onFile({ name: f.name, print: await (await import('../lib/bills')).printOf(f) });
   return (
     <div
       className={`tray ${over ? 'is-over' : ''}`}
@@ -95,7 +96,10 @@ function Check({ given }: { given: File_ | null }) {
   return (
     <>
       <h1>Did they really send this?</h1>
-      <p className="desk__lead">An invoice in an email can be changed on its way: one new account number, and the money is gone. A website can register the invoices it sends. Show the file here, and you see whether this is one of them.</p>
+      <p className="desk__lead">
+        An invoice in an email can be changed on its way: one new account number, and the money is gone. A website can
+        register the invoices it sends. Show the file here, and you see whether this is one of them.
+      </p>
       <Drop title="Choose the invoice" onFile={(f) => void ask(f)}>
         {!live && !practice && (
           <p>
@@ -120,7 +124,12 @@ function Check({ given }: { given: File_ | null }) {
       <div className="desk__say" role="status">
         <AnimatePresence mode="wait">
           {file && (
-            <motion.div key={file.name + (found ? found.length : '')} ref={(e) => found && e?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })} initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}>
+            <motion.div
+              key={file.name + (found ? found.length : '')}
+              ref={(e) => found && e?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+            >
               {!found && !why && <p>Asking about {file.name}</p>}
               {why && <p className="no">{why}</p>}
               {found?.length === 0 && (
@@ -129,7 +138,9 @@ function Check({ given }: { given: File_ | null }) {
                   <div>
                     <h2>No website has registered this file</h2>
                     <p>
-                      Most companies do not register theirs, so this alone says nothing about them. If this one does, the file was changed after it was sent. Either way, call them before you pay a new account number, on a number you already had.
+                      Most companies do not register theirs, so this alone says nothing about them. If this one does,
+                      the file was changed after it was sent. Either way, call them before you pay a new account number,
+                      on a number you already had.
                     </p>
                   </div>
                 </div>
@@ -173,8 +184,20 @@ function Answer({ b, file, again }: { b: Bill; file: File_; again: () => void })
     setBusy(false);
   };
   return (
-    <div className={`answer ${b.state === 'withdrawn' || (doubt && !sure) ? 'is-bad' : b.state === 'open' && !sure ? '' : 'is-good'}`}>
-      <span className="rubber">{b.state === 'paid' ? 'Paid' : b.state === 'withdrawn' ? 'Withdrawn' : sure ? 'Real' : doubt ? 'Careful' : 'Registered'}</span>
+    <div
+      className={`answer ${b.state === 'withdrawn' || (doubt && !sure) ? 'is-bad' : b.state === 'open' && !sure ? '' : 'is-good'}`}
+    >
+      <span className="rubber">
+        {b.state === 'paid'
+          ? 'Paid'
+          : b.state === 'withdrawn'
+            ? 'Withdrawn'
+            : sure
+              ? 'Real'
+              : doubt
+                ? 'Careful'
+                : 'Registered'}
+      </span>
       <div>
         <h2>
           <b>{seen.shown || b.site}</b> sent this
@@ -191,7 +214,8 @@ function Answer({ b, file, again }: { b: Bill; file: File_; again: () => void })
         {b.state === 'open' && !sure && (
           <>
             <p>
-              <b>Is {b.site} who you deal with?</b> Compare every letter with an address you already had, and not with one in the invoice.
+              <b>Is {b.site} who you deal with?</b> Compare every letter with an address you already had, and not with
+              one in the invoice.
             </p>
             <button type="button" className="label" onClick={() => setSure(true)}>
               Yes, that is them
@@ -212,7 +236,11 @@ function Answer({ b, file, again }: { b: Bill; file: File_; again: () => void })
         )}
         {b.state === 'open' && sure && short && (
           <p>
-            There {purse.kind === 'test' || !purse.id ? 'is about $100 in a test wallet' : `is ${money(purse.dollars ?? 0)} in this wallet`}, so this one cannot be paid from it.{' '}
+            There{' '}
+            {purse.kind === 'test' || !purse.id
+              ? 'is about $100 in a test wallet'
+              : `is ${money(purse.dollars ?? 0)} in this wallet`}
+            , so this one cannot be paid from it.{' '}
             {!live && !practice && <a href="/practice/invoice?do=register">Make one of your own and pay it</a>}
           </p>
         )}
@@ -238,7 +266,16 @@ function Register({ onShow }: { onShow: (f: File_) => void }) {
   useEffect(() => {
     setKeeper(null);
     if (!site) return;
-    const wait = setTimeout(() => void import('../lib/post').then((m) => m.lookAt(site)).then((s) => setKeeper({ name: site, account: s.keeper }), () => {}), 320);
+    const wait = setTimeout(
+      () =>
+        void import('../lib/post')
+          .then((m) => m.lookAt(site))
+          .then(
+            (s) => setKeeper({ name: site, account: s.keeper }),
+            () => {},
+          ),
+      320,
+    );
     return () => clearTimeout(wait);
   }, [site]);
   const [made, setMade] = useState<Sample | null>(null);
@@ -248,7 +285,12 @@ function Register({ onShow }: { onShow: (f: File_) => void }) {
   };
   const begin = async () => {
     const name = site || 'your-company.example';
-    const s = { site: name, number: 1000 + Math.floor(Math.random() * 9000), dollars: 24, account: (await import('../lib/stellar')).boxOf(name) };
+    const s = {
+      site: name,
+      number: 1000 + Math.floor(Math.random() * 9000),
+      dollars: 24,
+      account: (await import('../lib/stellar')).boxOf(name),
+    };
     setMade(s);
     setFile(await sample(s));
     setAmount('24.00');
@@ -261,7 +303,11 @@ function Register({ onShow }: { onShow: (f: File_) => void }) {
     setState({ busy: true });
     try {
       const { issue } = await import('../lib/bills');
-      setState({ tx: (await issue(await purse.open(), site, file.print, Number(amount), Date.parse(`${due}T23:59:59Z`), note.trim())).tx });
+      setState({
+        tx: (
+          await issue(await purse.open(), site, file.print, Number(amount), Date.parse(`${due}T23:59:59Z`), note.trim())
+        ).tx,
+      });
     } catch (err) {
       setState({ why: inWords(err, 'invoice') });
     }
@@ -288,11 +334,23 @@ function Register({ onShow }: { onShow: (f: File_) => void }) {
             Now be the customer
           </button>
           {made && (
-            <button type="button" className="label" onClick={() => void sample({ ...made, account: 'GDX9KQ7T2M4VZLWJ5PH8RNC3YBEF6SAUDOGI2XQ4T7M9KVLWZ5PH41QK' }).then(onShow)}>
+            <button
+              type="button"
+              className="label"
+              onClick={() =>
+                void sample({ ...made, account: 'GDX9KQ7T2M4VZLWJ5PH8RNC3YBEF6SAUDOGI2XQ4T7M9KVLWZ5PH41QK' }).then(
+                  onShow,
+                )
+              }
+            >
               Show it with another account number
             </button>
           )}
-          <button type="button" className="quiet" onClick={() => (setState({}), setFile(null), setMade(null), setAmount(''), setNote(''))}>
+          <button
+            type="button"
+            className="quiet"
+            onClick={() => (setState({}), setFile(null), setMade(null), setAmount(''), setNote(''))}
+          >
             Register another
           </button>
         </div>
@@ -301,10 +359,20 @@ function Register({ onShow }: { onShow: (f: File_) => void }) {
   return (
     <form onSubmit={(e) => void send(e)} className="reg">
       <h1>Let them check that it is yours</h1>
-      <p className="desk__lead">Register the finished file before you send it. Its fingerprint goes under the name of your website, and only you can put it there.</p>
+      <p className="desk__lead">
+        Register the finished file before you send it. Its fingerprint goes under the name of your website, and only you
+        can put it there.
+      </p>
       <div className="line">
         <p>My website</p>
-        <Typed label="Your web address" value={typed} onValue={setTyped} sizes={[44, 18]} ghost="your-company.com" inputMode="url" />
+        <Typed
+          label="Your web address"
+          value={typed}
+          onValue={setTyped}
+          sizes={[44, 18]}
+          ghost="your-company.com"
+          inputMode="url"
+        />
       </div>
       {site && keeper && !own && (
         <p className="no">
@@ -313,7 +381,9 @@ function Register({ onShow }: { onShow: (f: File_) => void }) {
               ? `${site} belongs to ${cut(keeper.account, 5, 5)} here. Use that wallet to register an invoice.`
               : `${site} is known here. Connect the wallet it belongs to.`
             : `Nobody runs ${site} here yet. `}
-          {!keeper.account && <Link to={`/collect?for=${site}&then=invoice`}>{practice ? 'Be its owner first' : 'Collect it first'}</Link>}
+          {!keeper.account && (
+            <Link to={`/collect?for=${site}&then=invoice`}>{practice ? 'Be its owner first' : 'Collect it first'}</Link>
+          )}
         </p>
       )}
       <Drop title={file ? 'Choose another file' : 'Choose the invoice'} onFile={setFile}>
@@ -334,7 +404,14 @@ function Register({ onShow }: { onShow: (f: File_) => void }) {
       <div className="reg__row">
         <label className="field">
           <span>Amount in dollars</span>
-          <input required inputMode="decimal" pattern="\d{1,9}(\.\d{1,2})?" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="2400.00" />
+          <input
+            required
+            inputMode="decimal"
+            pattern="\d{1,9}(\.\d{1,2})?"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="2400.00"
+          />
         </label>
         <label className="field">
           <span>Due</span>

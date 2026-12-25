@@ -37,18 +37,26 @@ export function PurseShelf({ children }: { children: ReactNode }) {
     const me = read()?.id;
     if (!me) return setDollars(null);
     // Another wallet may have been chosen before the answer comes.
-    void import('./lib/purse').then((p) => p.dollarsIn(me)).then((n) => read()?.id === me && setDollars(n), () => {});
+    void import('./lib/purse')
+      .then((p) => p.dollarsIn(me))
+      .then(
+        (n) => read()?.id === me && setDollars(n),
+        () => {},
+      );
   }, []);
   useEffect(look, [look, id]);
 
-  const take = useCallback((s: Signer) => {
-    signer.current = s;
-    const next = { id: s.id, kind: s.kind };
-    localStorage.setItem(SHELF, JSON.stringify(next));
-    setKept(next);
-    look();
-    return s;
-  }, [look]);
+  const take = useCallback(
+    (s: Signer) => {
+      signer.current = s;
+      const next = { id: s.id, kind: s.kind };
+      localStorage.setItem(SHELF, JSON.stringify(next));
+      setKept(next);
+      look();
+      return s;
+    },
+    [look],
+  );
 
   const value = useMemo<Purse>(
     () => ({
@@ -57,12 +65,18 @@ export function PurseShelf({ children }: { children: ReactNode }) {
       dollars,
       look,
       use: async (k) => {
-        const s = k === 'test' ? await (await import('./lib/purse')).openPurse() : await (await import('./lib/signer'))[k]();
+        const s =
+          k === 'test' ? await (await import('./lib/purse')).openPurse() : await (await import('./lib/signer'))[k]();
         return take(s);
       },
       open(need = 0) {
-        if (signer.current && (signer.current.kind !== 'test' || (dollars ?? 0) >= need)) return Promise.resolve(signer.current);
-        return (busy.current ??= (kind && kind !== 'test' ? import('./lib/signer').then((m) => m[kind](id!)) : import('./lib/purse').then((p) => p.openPurse()))
+        if (signer.current && (signer.current.kind !== 'test' || (dollars ?? 0) >= need))
+          return Promise.resolve(signer.current);
+        return (busy.current ??= (
+          kind && kind !== 'test'
+            ? import('./lib/signer').then((m) => m[kind](id!))
+            : import('./lib/purse').then((p) => p.openPurse())
+        )
           .then(take)
           .finally(() => (busy.current = undefined)));
       },

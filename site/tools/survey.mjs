@@ -6,18 +6,29 @@
 //   npm run survey -- 100                          the first hundred of the list, compared with what is written there
 import { readFileSync } from 'node:fs';
 
-const list = readFileSync(new URL('../../docs/survey.csv', import.meta.url), 'utf8').trim().split('\n').slice(1).map((l) => l.split(','));
+const list = readFileSync(new URL('../../docs/survey.csv', import.meta.url), 'utf8')
+  .trim()
+  .split('\n')
+  .slice(1)
+  .map((l) => l.split(','));
 const args = process.argv.slice(2);
 const count = /^\d+$/.test(args[0] ?? '') ? Number(args[0]) : 0;
 const names = count ? list.slice(0, count).map((l) => l[0]) : args;
 if (!names.length) {
-  console.log(`${list.filter((l) => l[1] === 'yes').length} of ${list.length} websites let Let's Encrypt make certificates for them. ${list.filter((l) => l[4]?.startsWith('read')).length} showed one that the clerk reads.`);
+  console.log(
+    `${list.filter((l) => l[1] === 'yes').length} of ${list.length} websites let Let's Encrypt make certificates for them. ${list.filter((l) => l[4]?.startsWith('read')).length} showed one that the clerk reads.`,
+  );
   process.exit(0);
 }
 
 async function rules(name) {
-  const r = await fetch(`https://cloudflare-dns.com/dns-query?name=${name}&type=CAA`, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(9000) });
-  return ((await r.json()).Answer ?? []).filter((a) => a.type === 257).flatMap((a) => /^\d+\s+issue\s+"?([^";]*)/i.exec(a.data)?.[1]?.trim() ?? []);
+  const r = await fetch(`https://cloudflare-dns.com/dns-query?name=${name}&type=CAA`, {
+    headers: { accept: 'application/dns-json' },
+    signal: AbortSignal.timeout(9000),
+  });
+  return ((await r.json()).Answer ?? [])
+    .filter((a) => a.type === 257)
+    .flatMap((a) => /^\d+\s+issue\s+"?([^";]*)/i.exec(a.data)?.[1]?.trim() ?? []);
 }
 /** The nearest rule counts, from the address itself upwards. No rule at all lets everybody. */
 async function may(name) {
@@ -42,4 +53,6 @@ await Promise.all(
     }
   }),
 );
-console.log(`${yes} of ${names.length} let Let's Encrypt make certificates for them.${count ? ` ${same} answers are the same as in the list.` : ''}`);
+console.log(
+  `${yes} of ${names.length} let Let's Encrypt make certificates for them.${count ? ` ${same} answers are the same as in the list.` : ''}`,
+);

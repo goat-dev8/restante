@@ -17,7 +17,11 @@ export async function clearUp(): Promise<void> {
       .map(async (p) => {
         const { open: number, ...rest } = p;
         const now = await whatBecameOf<Told | Told[]>(p.tx).catch(() => null);
-        if (now?.state === 'done') return keep({ ...rest, number: (Array.isArray(now.value) ? now.value[p.index ?? 0] : now.value)?.toString() ?? null });
+        if (now?.state === 'done')
+          return keep({
+            ...rest,
+            number: (Array.isArray(now.value) ? now.value[p.index ?? 0] : now.value)?.toString() ?? null,
+          });
         if (now?.state === 'failed') return keep({ ...rest, lost: true });
         // A transaction is good for a minute and a half. If the network does not know it long after that, it never came.
         // But the network forgets transactions after a week. Then the letter itself is the witness.
@@ -43,12 +47,14 @@ export async function fromNetwork(id: string): Promise<Posted[]> {
   const { sequence } = await server.getLatestLedger();
   const topics = [[xdr.ScVal.scvSymbol('posted').toXDR('base64'), '*', val.who(id).toXDR('base64')]];
   const filters: rpc.Api.EventFilter[] = [{ type: 'contract', contractIds: [world.counter], topics }];
-  let page: rpc.Api.GetEventsResponse = await server.getEvents({ startLedger: Math.max(2, sequence - WEEK), filters, limit: 1000 }).catch((e: Error) => {
-    // It says how far back it remembers when it is asked for more than that.
-    const from = Number(/range: (\d+)/.exec(e.message)?.[1]);
-    if (!from) throw e;
-    return server.getEvents({ startLedger: from + 20, filters, limit: 1000 });
-  });
+  let page: rpc.Api.GetEventsResponse = await server
+    .getEvents({ startLedger: Math.max(2, sequence - WEEK), filters, limit: 1000 })
+    .catch((e: Error) => {
+      // It says how far back it remembers when it is asked for more than that.
+      const from = Number(/range: (\d+)/.exec(e.message)?.[1]);
+      if (!from) throw e;
+      return server.getEvents({ startLedger: from + 20, filters, limit: 1000 });
+    });
   const events = [...page.events];
   // One answer covers only a part of the week, so it goes on from there until there is nothing more.
   for (let i = 0; i < 40 && page.cursor && ledgerOf(page.cursor) < sequence; i++) {
@@ -62,7 +68,17 @@ export async function fromNetwork(id: string): Promise<Posted[]> {
       const index = seen.get(e.txHash) ?? 0;
       seen.set(e.txHash, index + 1);
       if (s.token !== world.dollar) return null;
-      return { name: s.name, from: id, amount: fromUnits(s.amount), note: s.note, at: Date.parse(e.ledgerClosedAt), tx: e.txHash, number: s.number?.toString() ?? null, firm: Number(s.firm) * 1000, ...(index ? { index } : {}) };
+      return {
+        name: s.name,
+        from: id,
+        amount: fromUnits(s.amount),
+        note: s.note,
+        at: Date.parse(e.ledgerClosedAt),
+        tx: e.txHash,
+        number: s.number?.toString() ?? null,
+        firm: Number(s.firm) * 1000,
+        ...(index ? { index } : {}),
+      };
     })
     .filter((p) => p !== null)
     .reverse();

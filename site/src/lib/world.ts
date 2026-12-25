@@ -26,7 +26,14 @@ const NETWORKS = {
 };
 
 // Each one is named in full, so that nothing else of the build ends up in the page.
-const env = { VITE_NETWORK: import.meta.env.VITE_NETWORK, VITE_COUNTER: import.meta.env.VITE_COUNTER, VITE_CLERK: import.meta.env.VITE_CLERK, VITE_INVOICE: import.meta.env.VITE_INVOICE, VITE_CARD: import.meta.env.VITE_CARD, VITE_WAIT: import.meta.env.VITE_WAIT };
+const env = {
+  VITE_NETWORK: import.meta.env.VITE_NETWORK,
+  VITE_COUNTER: import.meta.env.VITE_COUNTER,
+  VITE_CLERK: import.meta.env.VITE_CLERK,
+  VITE_INVOICE: import.meta.env.VITE_INVOICE,
+  VITE_CARD: import.meta.env.VITE_CARD,
+  VITE_WAIT: import.meta.env.VITE_WAIT,
+};
 export const live = env.VITE_NETWORK === 'mainnet';
 const name = live ? 'mainnet' : 'testnet';
 /**
@@ -65,5 +72,7 @@ export const seeAccount = (id: string) => `${world.explorer}/account/${id}`;
 /** A length of time in words: seven days, or two minutes. */
 export const span = (s: number) => (s >= 86_400 ? `${Math.round(s / 86_400)} days` : `${Math.round(s / 60)} minutes`);
 export const cut = (s: string, a = 4, b = 4) => (s.length > a + b + 1 ? `${s.slice(0, a)}…${s.slice(-b)}` : s);
-export const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
-export const clock = (t: number) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+export const money = (n: number) =>
+  `$${n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
+export const clock = (t: number) =>
+  new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });

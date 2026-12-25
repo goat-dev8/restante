@@ -42,7 +42,8 @@ export default function CardPage() {
     <main className="desk">
       <h1>A card that works only where you say</h1>
       <p className="desk__lead">
-        For a colleague, a script or an AI agent. The key of this card can pay the websites on it, up to a limit a day, and nothing else. Nobody has to watch it: the card is an account on Stellar that says no by itself.
+        For a colleague, a script or an AI agent. The key of this card can pay the websites on it, up to a limit a day,
+        and nothing else. Nobody has to watch it: the card is an account on Stellar that says no by itself.
       </p>
       {why && (
         <p className="no" role="alert">
@@ -52,7 +53,12 @@ export default function CardPage() {
       {cards.length > 0 && (cards.length > 1 || !card) && (
         <nav className="cards" aria-label="Your cards">
           {cards.map((c) => (
-            <button key={c.id} type="button" aria-current={c.id === card?.id || undefined} onClick={() => (setState(null), setWhy(''), setCard(c))}>
+            <button
+              key={c.id}
+              type="button"
+              aria-current={c.id === card?.id || undefined}
+              onClick={() => (setState(null), setWhy(''), setCard(c))}
+            >
               {cut(c.id, 5, 5)}
               <small>{clock(c.at)}</small>
             </button>
@@ -79,7 +85,15 @@ export default function CardPage() {
           }}
         />
       )}
-      {card && <Mine key={card.id} card={card} state={state} refresh={() => read(card.id).catch(() => {})} onNew={() => (setCard(null), setState(null), setWhy(''))} />}
+      {card && (
+        <Mine
+          key={card.id}
+          card={card}
+          state={state}
+          refresh={() => read(card.id).catch(() => {})}
+          onNew={() => (setCard(null), setState(null), setWhy(''))}
+        />
+      )}
     </main>
   );
 }
@@ -92,8 +106,16 @@ function Make({ onMade }: { onMade: (c: Card, trouble: string) => void }) {
   const [why, setWhy] = useState('');
   const [wallets, setWallets] = useState(false);
   const put = (i: number, more: Partial<Row>) => setRows(rows.map((r, k) => (k === i ? { ...r, ...more } : r)));
-  const rules: Rule[] = rows.map((r) => ({ site: look(r.site).name, limit: Number(r.limit), every: DAY, proved: r.proved }));
-  const good = rules.length > 0 && rules.every((r) => r.site && r.limit > 0) && new Set(rules.map((r) => r.site)).size === rules.length;
+  const rules: Rule[] = rows.map((r) => ({
+    site: look(r.site).name,
+    limit: Number(r.limit),
+    every: DAY,
+    proved: r.proved,
+  }));
+  const good =
+    rules.length > 0 &&
+    rules.every((r) => r.site && r.limit > 0) &&
+    new Set(rules.map((r) => r.site)).size === rules.length;
   const go = async (e: FormEvent) => {
     e.preventDefault();
     if (live && !purse.id) return setWallets(true);
@@ -107,7 +129,9 @@ function Make({ onMade }: { onMade: (c: Card, trouble: string) => void }) {
       if (Number(load) > 0) {
         setBusy('Putting money on it');
         // The card is there now, whatever happens to the money. So the reason goes with it to the next screen.
-        await k.load(who, card.id, Number(load)).catch((err: unknown) => (trouble = `The card is made, but there is no money on it. ${inWords(err)}`));
+        await k
+          .load(who, card.id, Number(load))
+          .catch((err: unknown) => (trouble = `The card is made, but there is no money on it. ${inWords(err)}`));
       }
       onMade(card, trouble);
     } catch (err) {
@@ -123,11 +147,21 @@ function Make({ onMade }: { onMade: (c: Card, trouble: string) => void }) {
           <legend className="sr">Website {i + 1}</legend>
           <label className="field">
             <span>Website</span>
-            <input value={r.site} onChange={(e) => put(i, { site: e.target.value })} placeholder="api.example.com" autoCapitalize="none" spellCheck={false} />
+            <input
+              value={r.site}
+              onChange={(e) => put(i, { site: e.target.value })}
+              placeholder="api.example.com"
+              autoCapitalize="none"
+              spellCheck={false}
+            />
           </label>
           <label className="field">
             <span>Dollars a day</span>
-            <input inputMode="decimal" value={r.limit} onChange={(e) => put(i, { limit: e.target.value.replace(/[^\d.]/g, '') })} />
+            <input
+              inputMode="decimal"
+              value={r.limit}
+              onChange={(e) => put(i, { limit: e.target.value.replace(/[^\d.]/g, '') })}
+            />
           </label>
           <label className="tick">
             <input type="checkbox" checked={!r.proved} onChange={(e) => put(i, { proved: !e.target.checked })} />
@@ -136,11 +170,18 @@ function Make({ onMade }: { onMade: (c: Card, trouble: string) => void }) {
           <button type="button" className="quiet" onClick={() => setRows(rows.filter((_, k) => k !== i))}>
             Remove
           </button>
-          {r.site.trim() && (look(r.site).no || look(r.site).careful) && <p className="no">{look(r.site).no || look(r.site).careful}</p>}
+          {r.site.trim() && (look(r.site).no || look(r.site).careful) && (
+            <p className="no">{look(r.site).no || look(r.site).careful}</p>
+          )}
         </fieldset>
       ))}
       <div className="row">
-        <button type="button" className="label" onClick={() => setRows([...rows, { site: '', limit: '5', proved: true }])} disabled={rows.length >= 20}>
+        <button
+          type="button"
+          className="label"
+          onClick={() => setRows([...rows, { site: '', limit: '5', proved: true }])}
+          disabled={rows.length >= 20}
+        >
           Another website
         </button>
       </div>
@@ -180,11 +221,26 @@ function Given({ onGiven }: { onGiven: (c: Card) => void }) {
       <form onSubmit={(e) => void take(e)}>
         <label className="field">
           <span>Card</span>
-          <input required value={id} onChange={(e) => setId(e.target.value)} placeholder="C…" autoComplete="off" spellCheck={false} />
+          <input
+            required
+            value={id}
+            onChange={(e) => setId(e.target.value)}
+            placeholder="C…"
+            autoComplete="off"
+            spellCheck={false}
+          />
         </label>
         <label className="field">
           <span>Its key. It stays in this browser</span>
-          <input required type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="S…" autoComplete="off" spellCheck={false} />
+          <input
+            required
+            type="password"
+            value={key}
+            onChange={(e) => setKey(e.target.value)}
+            placeholder="S…"
+            autoComplete="off"
+            spellCheck={false}
+          />
         </label>
         <button type="submit" className="label">
           Use it
@@ -197,7 +253,17 @@ function Given({ onGiven }: { onGiven: (c: Card) => void }) {
 
 type Said = { mark: 'Paid' | 'Refused'; text: string; tx?: string };
 
-function Mine({ card, state, refresh, onNew }: { card: Card; state: { lines: Line[]; dollars: number } | null; refresh: () => Promise<void>; onNew: () => void }) {
+function Mine({
+  card,
+  state,
+  refresh,
+  onNew,
+}: {
+  card: Card;
+  state: { lines: Line[]; dollars: number } | null;
+  refresh: () => Promise<void>;
+  onNew: () => void;
+}) {
   const purse = usePurse();
   const [to, setTo] = useState('goat-dev8.github.io');
   const [amount, setAmount] = useState('2');
@@ -217,7 +283,7 @@ function Mine({ card, state, refresh, onNew }: { card: Card; state: { lines: Lin
     }
     setBusy('');
   };
-  const use = async (e: FormEvent) => {
+  const spend = async (e: FormEvent) => {
     e.preventDefault();
     setBusy('use');
     setSaid(null);
@@ -248,7 +314,16 @@ function Mine({ card, state, refresh, onNew }: { card: Card; state: { lines: Lin
                 {money(l.left)} of {money(l.limit)} left today{!l.proved && ', proved or not'}
               </span>
               <i aria-hidden style={{ '--left': l.left / l.limit } as React.CSSProperties} />
-              <button type="button" className="quiet" disabled={!!busy} onClick={() => void run(l.site, async () => (await import('../lib/card')).forbid(await purse.open(), card.id, l.site))}>
+              <button
+                type="button"
+                className="quiet"
+                disabled={!!busy}
+                onClick={() =>
+                  void run(l.site, async () =>
+                    (await import('../lib/card')).forbid(await purse.open(), card.id, l.site),
+                  )
+                }
+              >
                 {busy === l.site ? 'One moment' : 'Take off'}
               </button>
             </li>
@@ -258,20 +333,26 @@ function Mine({ card, state, refresh, onNew }: { card: Card; state: { lines: Lin
       </figure>
       <div className="use">
         <h2>Try to misuse it</h2>
-        <form onSubmit={(e) => void use(e)} className="use__form">
+        <form onSubmit={(e) => void spend(e)} className="use__form">
           <label className="field">
             <span>Pay this website with the card</span>
             <input value={to} onChange={(e) => setTo(e.target.value)} autoCapitalize="none" spellCheck={false} />
           </label>
           <label className="field">
             <span>Dollars</span>
-            <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
+            <input
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
+            />
           </label>
           <button type="submit" className="label is-red" disabled={!!busy || !site || !(Number(amount) > 0)}>
             {busy === 'use' ? 'Asking the card' : 'Pay'}
           </button>
         </form>
-        {!live && <p>Try a website that is not on it, more than is left, or example.org, whose owner has shown no papers.</p>}
+        {!live && (
+          <p>Try a website that is not on it, more than is left, or example.org, whose owner has shown no papers.</p>
+        )}
         <div className="use__said" role="status">
           {said && (
             <>
@@ -290,14 +371,26 @@ function Mine({ card, state, refresh, onNew }: { card: Card; state: { lines: Lin
         <details>
           <summary>Give it to a program</summary>
           <p>
-            Whoever has these two lines can use the card, and nothing else of yours. It works with x402, the way programs pay for web pages. The program needs no XLM, because the page pays the fee.
+            Whoever has these two lines can use the card, and nothing else of yours. It works with x402, the way
+            programs pay for web pages. The program needs no XLM, because the page pays the fee.
           </p>
           <Copy text={card.id}>Card</Copy>
           <Copy text={card.key}>Key</Copy>
-          <Copy text={`CARD=${card.id} KEY=${card.key} npm run pay -- https://a-page-that-costs-money`}>In the code of this page</Copy>
+          <Copy text={`CARD=${card.id} KEY=${card.key} npm run pay -- https://a-page-that-costs-money`}>
+            In the code of this page
+          </Copy>
         </details>
         <div className="row">
-          <button type="button" className="label" disabled={!!busy || !state?.dollars} onClick={() => void run('take', async () => (await import('../lib/card')).take(await purse.open(), card.id, state!.dollars))}>
+          <button
+            type="button"
+            className="label"
+            disabled={!!busy || !state?.dollars}
+            onClick={() =>
+              void run('take', async () =>
+                (await import('../lib/card')).take(await purse.open(), card.id, state!.dollars),
+              )
+            }
+          >
             {busy === 'take' ? 'Taking it back' : 'Take the money back'}
           </button>
           <button type="button" className="quiet" onClick={onNew}>

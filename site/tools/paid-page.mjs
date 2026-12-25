@@ -22,17 +22,30 @@ const want = {
 const pack = (o) => Buffer.from(JSON.stringify(o)).toString('base64');
 
 createServer(async (q, r) => {
-  const resource = { url: `http://localhost:${port}${q.url}`, description: 'A line that costs a cent', mimeType: 'text/plain' };
-  const no = (error) => r.writeHead(402, { 'payment-required': pack({ x402Version: 2, error, resource, accepts: [want] }) }).end(`${error}\n`);
+  const resource = {
+    url: `http://localhost:${port}${q.url}`,
+    description: 'A line that costs a cent',
+    mimeType: 'text/plain',
+  };
+  const no = (error) =>
+    r
+      .writeHead(402, { 'payment-required': pack({ x402Version: 2, error, resource, accepts: [want] }) })
+      .end(`${error}\n`);
   const paid = q.headers['payment-signature'];
   if (!paid) return no('This page costs one cent.');
   try {
     // What was asked for counts, and not what the visitor says was asked for.
     const paymentPayload = { ...JSON.parse(Buffer.from(paid, 'base64').toString()), accepted: want };
-    const a = await fetch(`${FACILITATOR}/settle`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ x402Version: 2, paymentPayload, paymentRequirements: want }) });
+    const a = await fetch(`${FACILITATOR}/settle`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ x402Version: 2, paymentPayload, paymentRequirements: want }),
+    });
     const done = await a.json();
     if (!done.success) return no(done.errorMessage ?? done.errorReason ?? 'The payment did not arrive.');
-    r.writeHead(200, { 'payment-response': pack(done), 'content-type': 'text/plain' }).end(`Thank you. ${site} has one cent more.\n`);
+    r.writeHead(200, { 'payment-response': pack(done), 'content-type': 'text/plain' }).end(
+      `Thank you. ${site} has one cent more.\n`,
+    );
   } catch {
     no('That is not a payment.');
   }

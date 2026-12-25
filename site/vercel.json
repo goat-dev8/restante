@@ -1,5 +1,7 @@
 {
-  "rewrites": [{ "source": "/((?!assets/|papers/|samples/|.*\\..*).*|(?:practice/)?letter/.*)", "destination": "/index.html" }],
+  "rewrites": [
+    { "source": "/((?!assets/|papers/|samples/|.*\\..*).*|(?:practice/)?letter/.*)", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

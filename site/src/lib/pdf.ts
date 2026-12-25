@@ -3,7 +3,10 @@ type Line = { x: number; y: number; size: number; text: string; bold?: boolean }
 
 function draw(lines: Line[], rules: number[]): Blob {
   const safe = (s: string) => s.replace(/[^\x20-\x7e]/g, '?').replace(/([\\()])/g, '\\$1');
-  const ink = [...lines.map((l) => `BT /${l.bold ? 'B' : 'R'} ${l.size} Tf ${l.x} ${l.y} Td (${safe(l.text)}) Tj ET`), ...rules.map((y) => `0.6 w 50 ${y} m 370 ${y} l S`)].join('\n');
+  const ink = [
+    ...lines.map((l) => `BT /${l.bold ? 'B' : 'R'} ${l.size} Tf ${l.x} ${l.y} Td (${safe(l.text)}) Tj ET`),
+    ...rules.map((y) => `0.6 w 50 ${y} m 370 ${y} l S`),
+  ].join('\n');
   const parts = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',

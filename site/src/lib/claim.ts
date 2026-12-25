@@ -32,7 +32,10 @@ export async function begin(name: string, to: string): Promise<Claiming> {
 export async function fileIsThere(c: Claiming): Promise<boolean | null> {
   if (!c.name.endsWith('.github.io')) return null;
   try {
-    const r = await fetch(`https://${c.name}${c.proof.path}?${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(9000) });
+    const r = await fetch(`https://${c.name}${c.proof.path}?${Date.now()}`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(9000),
+    });
     return r.ok && (await r.text()).trim() === c.proof.text;
   } catch {
     return false;
@@ -40,7 +43,12 @@ export async function fileIsThere(c: Claiming): Promise<boolean | null> {
 }
 
 /** The rest of the way. Whatever is done is kept, so that a failure later on does not cost another certificate. */
-export async function finish(c: Claiming, by: 'http-01' | 'dns-01', who: Signer, tell: (s: Stage, papers?: Papers) => void): Promise<Outcome> {
+export async function finish(
+  c: Claiming,
+  by: 'http-01' | 'dns-01',
+  who: Signer,
+  tell: (s: Stage, papers?: Papers) => void,
+): Promise<Outcome> {
   if (c.pem && !stillFresh(readPapers(fromPem(c.pem)[0]!))) {
     await pocket.drop(c.name);
     throw new No('This certificate has become too old while you were away. Start again.');
@@ -63,7 +71,12 @@ export async function finish(c: Claiming, by: 'http-01' | 'dns-01', who: Signer,
 }
 
 /** The whole way in the practice office, where this page makes the papers by itself. */
-export async function pretend(name: string, to: string, who: Signer, tell: (s: Stage, papers?: Papers) => void): Promise<Outcome> {
+export async function pretend(
+  name: string,
+  to: string,
+  who: Signer,
+  tell: (s: Stage, papers?: Papers) => void,
+): Promise<Outcome> {
   tell('paper');
   const { chain, key } = await (await import('./practice')).practicePapers(name);
   tell('clerk', readPapers(chain[0]!));
@@ -71,7 +84,13 @@ export async function pretend(name: string, to: string, who: Signer, tell: (s: S
 }
 
 /** Shows a certificate and a signature to the counter, whoever made them and wherever. */
-export async function show(name: string, chain: Uint8Array[], to: string, signature: Uint8Array, who: Signer): Promise<Outcome> {
+export async function show(
+  name: string,
+  chain: Uint8Array[],
+  to: string,
+  signature: Uint8Array,
+  who: Signer,
+): Promise<Outcome> {
   const papers = readPapers(chain[0]!);
   const by = await introduce(chain.slice(1), who);
   try {
@@ -91,7 +110,8 @@ export async function show(name: string, chain: Uint8Array[], to: string, signat
  * introduce it, and nobody has to wait for us.
  */
 async function introduce(above: Uint8Array[], who: Signer): Promise<Uint8Array> {
-  if (!above.length) throw new No('The file holds only one certificate. It needs the whole chain, such as fullchain.pem.');
+  if (!above.length)
+    throw new No('The file holds only one certificate. It needs the whole chain, such as fullchain.pem.');
   const ids = await Promise.all(above.map(authority));
   const known = await Promise.all(ids.map((id) => ask<bigint | null>(world.clerk, 'authority', val.bytes(id))));
   const good = (i: number) => known[i] != null && Number(known[i]) * 1000 > Date.now();
@@ -107,7 +127,8 @@ async function introduce(above: Uint8Array[], who: Signer): Promise<Uint8Array> 
   return ids[0]!;
 }
 
-const learn = (cert: Uint8Array, by: Uint8Array, who: Signer) => act<Uint8Array>(who, world.clerk, 'learn', val.bytes(cert), val.bytes(by), val.bytes(hint(cert)));
+const learn = (cert: Uint8Array, by: Uint8Array, who: Signer) =>
+  act<Uint8Array>(who, world.clerk, 'learn', val.bytes(cert), val.bytes(by), val.bytes(hint(cert)));
 
 /** Finds the root whose name stands as the issuer in this certificate. */
 async function rootAbove(cert: Uint8Array): Promise<Uint8Array | null> {
@@ -132,7 +153,10 @@ export function fromOpenssl(b64: string): Uint8Array {
     der = Uint8Array.from(atob(b64.replace(/\s/g, '')), (c) => c.charCodeAt(0));
     const [r, s] = inside(der).map((p) => der.subarray(p.at, p.to)) as [Uint8Array, Uint8Array];
     const out = new Uint8Array(64);
-    for (const [n, at] of [[r, 32], [s, 64]] as const) {
+    for (const [n, at] of [
+      [r, 32],
+      [s, 64],
+    ] as const) {
       const cut = n[0] === 0 ? n.subarray(1) : n;
       if (cut.length > 32) throw new Error();
       out.set(cut, at - cut.length);

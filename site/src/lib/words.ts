@@ -60,7 +60,10 @@ const REASONS: Record<Desk, Record<number, string>> = {
 
 /** Something the network said no to, in words a person can use. */
 export class No extends Error {
-  constructor(message: string, readonly code = 0) {
+  constructor(
+    message: string,
+    readonly code = 0,
+  ) {
     super(message);
   }
 }
@@ -94,13 +97,16 @@ export function inWords(e: unknown, desk: Desk = 'counter'): string {
   if (reason) return reason;
   if (/Error\(Auth/.test(text)) return 'This wallet is not allowed to do that. Nothing has moved.';
   if (e instanceof Refused) return 'The network refused this. Nothing has moved.';
-  if (/fetch|network|timed? ?out|429|50\d/i.test(text)) return 'The Stellar network did not answer. Nothing has moved. Please try again.';
+  if (/fetch|network|timed? ?out|429|50\d/i.test(text))
+    return 'The Stellar network did not answer. Nothing has moved. Please try again.';
   return 'The network refused this. Nothing has moved.';
 }
 
 /** Sent, and then the network was silent for minutes. It may have arrived, so nobody may be told to try again. */
 export class Unsure extends Error {
   constructor(readonly tx: string) {
-    super('It was sent, but the network has been silent since. It may have arrived, so do not send it again. This page goes on asking.');
+    super(
+      'It was sent, but the network has been silent since. It may have arrived, so do not send it again. This page goes on asking.',
+    );
   }
 }

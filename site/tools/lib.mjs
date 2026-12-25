@@ -1,12 +1,30 @@
 // What the tools share: the networks, sending, and the few parts of a certificate that they need.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { Account, Address, hash, Keypair, nativeToScVal, Operation, rpc, scValToNative, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import {
+  Account,
+  Address,
+  hash,
+  Keypair,
+  nativeToScVal,
+  Operation,
+  rpc,
+  scValToNative,
+  StrKey,
+  TransactionBuilder,
+  xdr,
+} from '@stellar/stellar-sdk';
 
 export const DAY = 86_400;
 export const NETWORKS = {
-  testnet: { rpc: process.env.RPC ?? 'https://soroban-testnet.stellar.org', passphrase: 'Test SDF Network ; September 2015' },
-  mainnet: { rpc: process.env.RPC ?? 'https://mainnet.sorobanrpc.com', passphrase: 'Public Global Stellar Network ; September 2015' },
+  testnet: {
+    rpc: process.env.RPC ?? 'https://soroban-testnet.stellar.org',
+    passphrase: 'Test SDF Network ; September 2015',
+  },
+  mainnet: {
+    rpc: process.env.RPC ?? 'https://mainnet.sorobanrpc.com',
+    passphrase: 'Public Global Stellar Network ; September 2015',
+  },
 };
 /** The list of where the contracts are. PLACE names another one, for tests. */
 export const place = process.env.PLACE ?? new URL('../src/deployments.json', import.meta.url);
@@ -29,7 +47,9 @@ export function desk(network, secret, dry = false) {
   const key = Keypair.fromSecret(secret);
   const server = new rpc.Server(net.rpc);
   const build = (from, op, data) => {
-    const t = new TransactionBuilder(from, { fee: '1000000', networkPassphrase: net.passphrase }).addOperation(op).setTimeout(120);
+    const t = new TransactionBuilder(from, { fee: '1000000', networkPassphrase: net.passphrase })
+      .addOperation(op)
+      .setTimeout(120);
     return (data ? t.setSorobanData(data) : t).build();
   };
   const d = {
@@ -55,10 +75,13 @@ export function desk(network, secret, dry = false) {
       console.log(`  ${what.padEnd(34)} ${sent.hash}`);
       return done.returnValue ? scValToNative(done.returnValue) : null;
     },
-    call: (what, contract, fn, ...args) => d.run(what, Operation.invokeContractFunction({ contract, function: fn, args })),
+    call: (what, contract, fn, ...args) =>
+      d.run(what, Operation.invokeContractFunction({ contract, function: fn, args })),
     /** Asks without sending. */
     async ask(contract, fn, ...args) {
-      const sim = await server.simulateTransaction(build(new Account(d.id, '1'), Operation.invokeContractFunction({ contract, function: fn, args })));
+      const sim = await server.simulateTransaction(
+        build(new Account(d.id, '1'), Operation.invokeContractFunction({ contract, function: fn, args })),
+      );
       if (rpc.Api.isSimulationError(sim)) throw new Error(`${fn}: ${sim.error.slice(0, 400)}`);
       return scValToNative(sim.result.retval);
     },
@@ -69,13 +92,21 @@ export function desk(network, secret, dry = false) {
 /** The Stellar address of a web address, worked out from its name. */
 export function boxOf(network, counter, name) {
   const from = new xdr.ContractIdPreimageFromAddress({ address: new Address(counter).toScAddress(), salt: sha(name) });
-  const id = new xdr.HashIdPreimageContractId({ networkId: sha(NETWORKS[network].passphrase), contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(from) });
+  const id = new xdr.HashIdPreimageContractId({
+    networkId: sha(NETWORKS[network].passphrase),
+    contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(from),
+  });
   return StrKey.encodeContract(hash(xdr.HashIdPreimage.envelopeTypeContractId(id).toXDR()));
 }
 
 /** The text that the key of a certificate signs to make `keeper` the keeper of a website. */
 export const claimText = (network, counter, name, keeper, cert) =>
-  Buffer.concat([Buffer.from('restante claim v2\n'), sha(NETWORKS[network].passphrase), ...[v.who(counter), v.text(name), v.who(keeper)].map((x) => x.toXDR()), sha(cert)]);
+  Buffer.concat([
+    Buffer.from('restante claim v2\n'),
+    sha(NETWORKS[network].passphrase),
+    ...[v.who(counter), v.text(name), v.who(keeper)].map((x) => x.toXDR()),
+    sha(cert),
+  ]);
 
 // --- certificates
 const head = (b, i) => {

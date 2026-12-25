@@ -16,9 +16,9 @@ export function part(b: Uint8Array, from = 0): Part {
 
 /** The parts inside the part that starts at `from`. */
 export function inside(b: Uint8Array, from = 0): Part[] {
-  const whole = part(b, from);
+  const all = part(b, from);
   const list: Part[] = [];
-  for (let i = whole.at; i < whole.to; ) {
+  for (let i = all.at; i < all.to;) {
     const p = part(b, i);
     list.push(p);
     i = p.to;
@@ -43,7 +43,14 @@ export function wrap(tag: number, ...body: (Uint8Array | number[])[]): Uint8Arra
   return join([tag, ...size], all);
 }
 
-export const bytesOf = (n: bigint, size: number) => Uint8Array.from(n.toString(16).padStart(size * 2, '0').match(/../g)!, (h) => parseInt(h, 16));
+export const bytesOf = (n: bigint, size: number) =>
+  Uint8Array.from(
+    n
+      .toString(16)
+      .padStart(size * 2, '0')
+      .match(/../g)!,
+    (h) => parseInt(h, 16),
+  );
 export const numberOf = (b: Uint8Array) => BigInt(`0x${hex(b) || '0'}`);
 export const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 

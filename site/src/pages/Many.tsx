@@ -17,17 +17,24 @@ import './many.css';
 /** So many letters fit into one signature. A longer round is cut into several. */
 const BAG = 20;
 const letters = (n: number) => (n === 1 ? 'one letter' : `${n} letters`);
-const EXAMPLE = 'website, amount, note\nexample.com, 2.50, Invoice 77\nexample.org, 1, Hosting in December\nexample.net, 0.75, Thank you';
+const EXAMPLE =
+  'website, amount, note\nexample.com, 2.50, Invoice 77\nexample.org, 1, Hosting in December\nexample.net, 0.75, Thank you';
 
 type Look = { known?: Known; claimed?: boolean; asked: true };
-type Now = { at: 'write' } | { at: 'post'; done: number; of: number } | { at: 'done'; txs: string[]; posted: Posted[] } | { at: 'failed'; why: string; posted: Posted[] };
+type Now =
+  | { at: 'write' }
+  | { at: 'post'; done: number; of: number }
+  | { at: 'done'; txs: string[]; posted: Posted[] }
+  | { at: 'failed'; why: string; posted: Posted[] };
 
 /** One round of the postman: a list of websites, one signature. */
 export default function Many() {
   const purse = usePurse();
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
-  const [packages, setPackages] = useState<{ sites: Map<string, string[]>; left: Round['left']; file: string } | null>(null);
+  const [packages, setPackages] = useState<{ sites: Map<string, string[]>; left: Round['left']; file: string } | null>(
+    null,
+  );
   const [total, setTotal] = useState('10');
   const [busy, setBusy] = useState('');
   const [looks, setLooks] = useState<Record<string, Look>>({});
@@ -39,7 +46,16 @@ export default function Many() {
     document.title = 'Many at once | Restante';
   }, []);
 
-  const round = useMemo<Round>(() => (packages ? { rows: Number(total) > 0 && packages.sites.size ? share(Number(total), packages.sites) : [], left: packages.left } : readTable(text)), [packages, total, text]);
+  const round = useMemo<Round>(
+    () =>
+      packages
+        ? {
+            rows: Number(total) > 0 && packages.sites.size ? share(Number(total), packages.sites) : [],
+            left: packages.left,
+          }
+        : readTable(text),
+    [packages, total, text],
+  );
   useEffect(() => setGone([]), [round]);
   const names = round.rows.map((r) => r.name).join(' ');
   useEffect(() => {
@@ -53,7 +69,11 @@ export default function Many() {
             const at = n;
             const known = await import('../lib/dns').then((m) => m.lookUp(at)).catch(() => undefined);
             const site = await import('../lib/post').then((m) => m.lookAt(at)).catch(() => undefined);
-            if (!left) setLooks((l) => ({ ...l, [at]: { known: site ? known : undefined, claimed: !!site?.keeper, asked: true } }));
+            if (!left)
+              setLooks((l) => ({
+                ...l,
+                [at]: { known: site ? known : undefined, claimed: !!site?.keeper, asked: true },
+              }));
           }
         })();
     }, 500);
@@ -105,10 +125,22 @@ export default function Many() {
       for (let i = 0; i < all.length; i += BAG) {
         bag = all.slice(i, i + BAG);
         const lines = bag.map((l) => l.i);
-        const written = (tx: string): Posted[] => bag.map(({ i: _, ...l }, k) => ({ ...l, from: who.id, at: Date.now(), tx, number: null, ...(k ? { index: k } : {}) }));
+        const written = (tx: string): Posted[] =>
+          bag.map((l, k) => ({
+            name: l.name,
+            amount: l.amount,
+            note: l.note,
+            from: who.id,
+            at: Date.now(),
+            tx,
+            number: null,
+            ...(k ? { index: k } : {}),
+          }));
         let open: Posted[] = [];
         try {
-          const r = await postMany(who, bag, 0, (tx, numbers) => (open = written(tx).map((p, k) => ({ ...p, open: numbers[k]! }))).forEach(keep));
+          const r = await postMany(who, bag, 0, (tx, numbers) =>
+            (open = written(tx).map((p, k) => ({ ...p, open: numbers[k]! }))).forEach(keep),
+          );
           txs.push(r.tx);
           for (const [k, p] of written(r.tx).entries()) {
             const sent = { ...p, number: r.numbers[k]! };
@@ -130,7 +162,8 @@ export default function Many() {
     }
     purse.look();
   };
-  const links = (l: Posted[]) => l.filter((p) => p.number !== null).map((p) => `${p.name}, ${location.origin}${base}/letter/${p.name}/${p.number}`);
+  const links = (l: Posted[]) =>
+    l.filter((p) => p.number !== null).map((p) => `${p.name}, ${location.origin}${base}/letter/${p.name}/${p.number}`);
 
   if (now.at === 'done')
     return (
@@ -139,8 +172,10 @@ export default function Many() {
           {letters(now.posted.length)} {now.posted.length === 1 ? 'is' : 'are'} posted
         </h1>
         <p className="desk__lead">
-          {money(now.posted.reduce((n, p) => n + p.amount, 0))} in {now.txs.length === 1 ? 'one signature' : `${now.txs.length} signatures`}.{' '}
-          {now.posted.filter((p) => p.number === null).length > 0 && `${now.posted.filter((p) => p.number === null).length} went straight to the owner. `}
+          {money(now.posted.reduce((n, p) => n + p.amount, 0))} in{' '}
+          {now.txs.length === 1 ? 'one signature' : `${now.txs.length} signatures`}.{' '}
+          {now.posted.filter((p) => p.number === null).length > 0 &&
+            `${now.posted.filter((p) => p.number === null).length} went straight to the owner. `}
           The rest is held until somebody calls for it.
         </p>
         <div className="row">
@@ -160,9 +195,14 @@ export default function Many() {
     <main className="desk">
       <h1>Many at once</h1>
       <p className="desk__lead">
-        A list of suppliers, or everybody whose work your project is built on. Give a table with a website and an amount on each line, or a <b>package.json</b>. One signature posts them all.
+        A list of suppliers, or everybody whose work your project is built on. Give a table with a website and an amount
+        on each line, or a <b>package.json</b>. One signature posts them all.
       </p>
-      <div className="tray" onDragOver={(e) => e.preventDefault()} onDrop={(e) => (e.preventDefault(), void take(e.dataTransfer.files[0]))}>
+      <div
+        className="tray"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => (e.preventDefault(), void take(e.dataTransfer.files[0]))}
+      >
         <div className="row">
           <button type="button" className="label is-red" onClick={() => input.current?.click()} disabled={!!busy}>
             {busy || 'Choose a file'}
@@ -173,7 +213,13 @@ export default function Many() {
             </button>
           )}
         </div>
-        <input ref={input} type="file" accept=".csv,.txt,.tsv,.json" hidden onChange={(e) => (void take(e.target.files?.[0]), (e.target.value = ''))} />
+        <input
+          ref={input}
+          type="file"
+          accept=".csv,.txt,.tsv,.json"
+          hidden
+          onChange={(e) => (void take(e.target.files?.[0]), (e.target.value = ''))}
+        />
         {packages ? (
           <div className="many__packages">
             <p>
@@ -181,7 +227,11 @@ export default function Many() {
             </p>
             <label className="field">
               <span>Dollars to share between them</span>
-              <input inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value.replace(/[^\d.]/g, ''))} />
+              <input
+                inputMode="decimal"
+                value={total}
+                onChange={(e) => setTotal(e.target.value.replace(/[^\d.]/g, ''))}
+              />
             </label>
             <button type="button" className="quiet" onClick={() => setPackages(null)}>
               Use a table instead
@@ -190,13 +240,21 @@ export default function Many() {
         ) : (
           <label className="field">
             <span>or write it here</span>
-            <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder={EXAMPLE} spellCheck={false} />
+            <textarea
+              rows={6}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={EXAMPLE}
+              spellCheck={false}
+            />
           </label>
         )}
       </div>
       {now.at === 'failed' && (
         <p className="no" role="alert">
-          {now.posted.length > 0 ? `${letters(now.posted.length)} went out before it stopped. Look under Sent. ${now.why}` : now.why}
+          {now.posted.length > 0
+            ? `${letters(now.posted.length)} went out before it stopped. Look under Sent. ${now.why}`
+            : now.why}
         </p>
       )}
       {round.rows.length > 0 && (
@@ -215,7 +273,15 @@ export default function Many() {
                 <tr key={`${r.name}${i}`} className={gone.includes(i) || bad(r) ? 'is-out' : ''}>
                   <td>{r.name}</td>
                   <td>{r.note}</td>
-                  <td>{(gone.includes(i) && 'posted') || bad(r) || (looks[r.name] ? (looks[r.name]!.claimed ? 'goes straight to the owner' : 'will be held') : 'looking')}</td>
+                  <td>
+                    {(gone.includes(i) && 'posted') ||
+                      bad(r) ||
+                      (looks[r.name]
+                        ? looks[r.name]!.claimed
+                          ? 'goes straight to the owner'
+                          : 'will be held'
+                        : 'looking')}
+                  </td>
                   <td className="num">{money(r.amount)}</td>
                 </tr>
               ))}
@@ -227,8 +293,19 @@ export default function Many() {
               </tr>
             </tfoot>
           </table>
-          <button type="button" className="label is-red" onClick={() => void send()} disabled={now.at === 'post' || waiting || !good.length}>
-            {now.at === 'post' ? (now.done ? `${now.done} of ${now.of} posted` : 'Posting') : waiting ? 'Looking at the websites' : `Post ${letters(good.length)}`}
+          <button
+            type="button"
+            className="label is-red"
+            onClick={() => void send()}
+            disabled={now.at === 'post' || waiting || !good.length}
+          >
+            {now.at === 'post'
+              ? now.done
+                ? `${now.done} of ${now.of} posted`
+                : 'Posting'
+              : waiting
+                ? 'Looking at the websites'
+                : `Post ${letters(good.length)}`}
           </button>
         </>
       )}

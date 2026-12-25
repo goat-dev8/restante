@@ -3,7 +3,17 @@ import { Stamp } from './Stamp';
 import './small.css';
 
 /** One posted letter, small enough to lie in a pigeonhole. */
-export function Small({ name, amount, note, mark = '' }: { name: string; amount: number; note?: string; mark?: string }) {
+export function Small({
+  name,
+  amount,
+  note,
+  mark = '',
+}: {
+  name: string;
+  amount: number;
+  note?: string;
+  mark?: string;
+}) {
   return (
     <span className="small">
       <span className="small__stamp">

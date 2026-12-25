@@ -26,7 +26,9 @@ export default function Sent() {
     const own = posted();
     // Letters that this wallet has sent from another browser are only on the network.
     const more = id ? await fromNetwork(id).catch(() => []) : [];
-    const all = [...own, ...more.filter((m) => !own.some((p) => p.tx === m.tx && p.name === m.name))].sort((a, b) => b.at - a.at);
+    const all = [...own, ...more.filter((m) => !own.some((p) => p.tx === m.tx && p.name === m.name))].sort(
+      (a, b) => b.at - a.at,
+    );
     setList(all);
     // Every letter is asked for by its own number, so nothing that others send can hide it.
     const found = await Promise.all(
@@ -116,12 +118,12 @@ export default function Sent() {
                       <button type="button" onClick={() => void back(p)} disabled={!!busy}>
                         {busy === key(p) ? 'One moment' : 'Take back'}
                       </button>
+                    ) : state === 'Not sent' ? (
+                      <button type="button" onClick={() => (forget(p), setList(posted()))}>
+                        Remove
+                      </button>
                     ) : (
-                      state === 'Not sent' ? (
-                        <button type="button" onClick={() => (forget(p), setList(posted()))}>
-                          Remove
-                        </button>
-                      ) : !held && (
+                      !held && (
                         <a href={seeTx(p.back ?? p.tx)} target="_blank" rel="noreferrer">
                           On Stellar
                         </a>

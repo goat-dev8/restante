@@ -26,18 +26,29 @@ const now = Date.now() / 1000;
 const found = await Promise.all(
   sites.map(async (site) => {
     const r = await me.ask(at.counter, 'record', v.text(site));
-    if (r?.next) return `${site}: SOMEBODY ELSE HAS SHOWN PAPERS. ${r.next} takes over on ${day(r.at)} UTC. If that is not you, object on the Collect page, repair the website, and show fresh papers.`;
+    if (r?.next)
+      return `${site}: SOMEBODY ELSE HAS SHOWN PAPERS. ${r.next} takes over on ${day(r.at)} UTC. If that is not you, object on the Collect page, repair the website, and show fresh papers.`;
     const box = boxOf(net, at.counter, site);
     const state = await me.ask(box, 'state').catch(() => null);
-    const letters = state ? (await me.ask(box, 'letters', v.none(), v.u32(20))).filter(([, l]) => !l.back && l.round === state.round) : [];
-    const waits = letters.length ? ` ${letters.length === 20 ? 'At least 20 letters wait' : letters.length === 1 ? 'One letter waits' : `${letters.length} letters wait`} for papers.` : '';
+    const letters = state
+      ? (await me.ask(box, 'letters', v.none(), v.u32(20))).filter(([, l]) => !l.back && l.round === state.round)
+      : [];
+    const waits = letters.length
+      ? ` ${letters.length === 20 ? 'At least 20 letters wait' : letters.length === 1 ? 'One letter waits' : `${letters.length} letters wait`} for papers.`
+      : '';
     if (!r || !r.proved) return waits && `${site}: nobody runs it here.${waits}`;
     const left = Math.floor((Number(r.proved) + 90 * DAY - now) / DAY);
-    if (left < 0) return `${site}: the papers have run out. Show fresh ones, or take the money out before ${day(Number(r.proved) + 180 * DAY)} UTC.${waits}`;
+    if (left < 0)
+      return `${site}: the papers have run out. Show fresh ones, or take the money out before ${day(Number(r.proved) + 180 * DAY)} UTC.${waits}`;
     return left < 15 ? `${site}: the papers run out in ${left} days. Show fresh ones.` : '';
   }),
 );
 const said = found.filter(Boolean);
 if (said.length) console.log(said.join('\n'));
-if (said.length && process.env.WEBHOOK) await fetch(process.env.WEBHOOK, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: said.join('\n') }) });
+if (said.length && process.env.WEBHOOK)
+  await fetch(process.env.WEBHOOK, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text: said.join('\n') }),
+  });
 process.exitCode = said.length ? 1 : 0;

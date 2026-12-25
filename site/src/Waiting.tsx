@@ -39,7 +39,16 @@ export function Waiting() {
             continue;
           }
           settled(o.tx);
-          setSaid((s) => [...s, { tx: o.tx, text: fate.state === 'done' ? `What you sent at ${clock(o.at)} has arrived.` : `What you sent at ${clock(o.at)} did not go through. Nothing has moved.` }]);
+          setSaid((s) => [
+            ...s,
+            {
+              tx: o.tx,
+              text:
+                fate.state === 'done'
+                  ? `What you sent at ${clock(o.at)} has arrived.`
+                  : `What you sent at ${clock(o.at)} did not go through. Nothing has moved.`,
+            },
+          ]);
         }
         setLeft([...rest]);
       })();
@@ -52,7 +61,8 @@ export function Waiting() {
     <aside className="waiting" role="status" aria-label="On its way">
       {slow.map((o) => (
         <p key={o.tx}>
-          <i aria-hidden /> It was sent, and the network has not said yet whether it arrived. This page goes on asking. <b>Do not send it again.</b>
+          <i aria-hidden /> It was sent, and the network has not said yet whether it arrived. This page goes on asking.{' '}
+          <b>Do not send it again.</b>
         </p>
       ))}
       {said.map((s) => (

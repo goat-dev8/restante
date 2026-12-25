@@ -12,6 +12,7 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: site/package-lock.json }
       - run: npm ci
       - run: npm audit --omit=dev
+      - run: npm run check
       - run: npm test
       - run: npm run build
   contracts:
@@ -28,8 +29,11 @@ jobs:
       - run: cargo test
       - run: cargo clippy --all-targets -- -D warnings
       - run: python3 tools/base_table.py --check
-      - name: Build what runs on the network, and compare it with what the tests used
+      - name: Build what runs on the network, and compare it with what the tests used and with what is deployed
         run: |
           curl -sSfL "$CLI" | tar xz -C /usr/local/bin stellar
           stellar contract build
           cmp target/wasm32v1-none/release/pobox.wasm fixtures/pobox.wasm
+          for c in clerk counter pobox invoice card; do
+            grep -q "$(sha256sum target/wasm32v1-none/release/$c.wasm | cut -d' ' -f1)" ../site/src/deployments.json || { echo "$c is not what runs"; exit 1; }
+          done

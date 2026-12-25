@@ -15,5 +15,10 @@ export const val = {
   none: () => xdr.ScVal.scvVoid(),
   list: (l: xdr.ScVal[]) => xdr.ScVal.scvVec(l),
   /** A struct of the contract. The network wants its fields in the order of the alphabet. */
-  form: (o: Record<string, xdr.ScVal>) => xdr.ScVal.scvMap(Object.keys(o).sort().map((k) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: o[k]! }))),
+  form: (o: Record<string, xdr.ScVal>) =>
+    xdr.ScVal.scvMap(
+      Object.keys(o)
+        .sort()
+        .map((k) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: o[k]! })),
+    ),
 };

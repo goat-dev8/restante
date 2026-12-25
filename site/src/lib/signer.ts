@@ -27,17 +27,23 @@ export const testSigner = (key: Keypair): Signer => ({
 /** What went wrong inside a wallet. Closing its window is not a mistake. */
 const said = (e: unknown) => {
   const text = String((e as { message?: string })?.message ?? e);
-  return new No(/reject|declin|cancel|closed|denied/i.test(text) ? 'You said no in your wallet. Nothing has moved.' : `Your wallet said: ${text}`);
+  return new No(
+    /reject|declin|cancel|closed|denied/i.test(text)
+      ? 'You said no in your wallet. Nothing has moved.'
+      : `Your wallet said: ${text}`,
+  );
 };
 
 export async function freighter(known?: string): Promise<Signer> {
   const f = await import('@stellar/freighter-api');
-  if (!(await f.isConnected()).isConnected) throw new No('Freighter is not installed in this browser. It is at freighter.app.');
+  if (!(await f.isConnected()).isConnected)
+    throw new No('Freighter is not installed in this browser. It is at freighter.app.');
   const { address, error } = await f.requestAccess();
   if (error || !address) throw said(error ?? 'no account');
   if (known && known !== address) throw new No('Freighter shows another account now. Connect it again.');
   const at = await f.getNetworkDetails();
-  if (at.networkPassphrase !== world.network) throw new No(`Freighter is on another network. Switch it to ${live ? 'the main network' : 'Test Net'}.`);
+  if (at.networkPassphrase !== world.network)
+    throw new No(`Freighter is on another network. Switch it to ${live ? 'the main network' : 'Test Net'}.`);
   const opts = { networkPassphrase: world.network, address };
   return {
     id: address,
@@ -68,7 +74,9 @@ export async function albedo(known?: string): Promise<Signer> {
     id,
     kind: 'albedo',
     async sign(t) {
-      const r = await a.tx({ xdr: t.toXDR(), network: live ? 'public' : 'testnet', pubkey: id }).catch((e) => Promise.reject(said(e)));
+      const r = await a
+        .tx({ xdr: t.toXDR(), network: live ? 'public' : 'testnet', pubkey: id })
+        .catch((e) => Promise.reject(said(e)));
       return back(r.signed_envelope_xdr);
     },
     approve: async () => {

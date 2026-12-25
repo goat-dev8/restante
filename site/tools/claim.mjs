@@ -23,7 +23,9 @@ if (!at || !keeper || !folder || !process.env.SECRET) {
 }
 const me = desk(network, process.env.SECRET);
 const pem = readFileSync(join(folder, 'fullchain.pem'), 'utf8');
-const chain = pem.match(/-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----/g).map((p) => new X509Certificate(p));
+const chain = pem
+  .match(/-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----/g)
+  .map((p) => new X509Certificate(p));
 const key = createPrivateKey(readFileSync(join(folder, 'privkey.pem')));
 if (key.asymmetricKeyDetails?.namedCurve !== 'prime256v1') {
   console.error('The key of this certificate is not a P-256 key. Ask certbot for one with --key-type ecdsa.');
@@ -32,8 +34,12 @@ if (key.asymmetricKeyDetails?.namedCurve !== 'prime256v1') {
 const [cert, ...above] = chain.map((c) => c.raw);
 const life = (Date.parse(chain[0].validTo) - Date.parse(chain[0].validFrom)) / 86_400_000;
 if (life > 46) {
-  console.error(`This certificate lives ${Math.round(life)} days. The contract takes only the kind that is made after a fresh look at the website, which lives 45 days or less.`);
-  console.error('Ask for it once, and every renewal will be of that kind: certbot certonly --key-type ecdsa --preferred-profile tlsserver -d your-site.com');
+  console.error(
+    `This certificate lives ${Math.round(life)} days. The contract takes only the kind that is made after a fresh look at the website, which lives 45 days or less.`,
+  );
+  console.error(
+    'Ask for it once, and every renewal will be of that kind: certbot certonly --key-type ecdsa --preferred-profile tlsserver -d your-site.com',
+  );
   process.exit(1);
 }
 
@@ -41,20 +47,50 @@ if (life > 46) {
 const ids = above.map(idOf);
 const known = await Promise.all(ids.map((id) => me.ask(at.clerk, 'authority', v.bytes(id))));
 const top = known.findIndex((end) => end && Number(end) * 1000 > Date.now());
-if (top < 0) throw new Error('The clerk knows none of the authorities in fullchain.pem. The website can show it one by one on the page.');
-for (let i = top - 1; i >= 0; i--) await me.call('introduce an authority', at.clerk, 'learn', v.bytes(above[i]), v.bytes(ids[i + 1]), v.bytes(hint(above[i])));
+if (top < 0)
+  throw new Error(
+    'The clerk knows none of the authorities in fullchain.pem. The website can show it one by one on the page.',
+  );
+for (let i = top - 1; i >= 0; i--)
+  await me.call(
+    'introduce an authority',
+    at.clerk,
+    'learn',
+    v.bytes(above[i]),
+    v.bytes(ids[i + 1]),
+    v.bytes(hint(above[i])),
+  );
 
 const names = (chain[0].subjectAltName ?? '').split(', ').map((n) => n.replace(/^DNS:/, ''));
 let bad = 0;
 for (const name of names.filter((n) => !n.startsWith('*.'))) {
-  const signature = sign('sha256', claimText(network, at.counter, name, keeper, cert), { key, dsaEncoding: 'ieee-p1363' });
+  const signature = sign('sha256', claimText(network, at.counter, name, keeper, cert), {
+    key,
+    dsaEncoding: 'ieee-p1363',
+  });
   try {
-    const r = await me.call(name, at.counter, 'claim', v.text(name), v.bytes(cert), v.bytes(ids[0]), v.bytes(hint(cert)), v.who(keeper), v.bytes(signature));
-    console.log(r.next ? `  ${name} has another keeper. It goes to you on ${new Date(Number(r.at) * 1000).toDateString()}.` : `  ${name} is kept by ${r.keeper}.`);
+    const r = await me.call(
+      name,
+      at.counter,
+      'claim',
+      v.text(name),
+      v.bytes(cert),
+      v.bytes(ids[0]),
+      v.bytes(hint(cert)),
+      v.who(keeper),
+      v.bytes(signature),
+    );
+    console.log(
+      r.next
+        ? `  ${name} has another keeper. It goes to you on ${new Date(Number(r.at) * 1000).toDateString()}.`
+        : `  ${name} is kept by ${r.keeper}.`,
+    );
   } catch (e) {
     bad++;
     const code = /Error\(Contract, #(\d+)\)/.exec(e.message)?.[1];
-    console.error(`  ${name}: ${{ 6: 'the certificate is older than two hours. Run this right after a renewal', 13: 'this certificate was shown before. Wait for the next one' }[code] ?? e.message}`);
+    console.error(
+      `  ${name}: ${{ 6: 'the certificate is older than two hours. Run this right after a renewal', 13: 'this certificate was shown before. Wait for the next one' }[code] ?? e.message}`,
+    );
   }
 }
 process.exit(bad ? 1 : 0);

@@ -1,8 +1,32 @@
-import { Address, authorizeEntry, hash, Keypair, Operation, StrKey, rpc, type Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import {
+  Address,
+  authorizeEntry,
+  hash,
+  Keypair,
+  Operation,
+  StrKey,
+  rpc,
+  type Transaction,
+  TransactionBuilder,
+  xdr,
+} from '@stellar/stellar-sdk';
 
 import { fromUnits, toUnits } from './purse';
 import type { Signer } from './signer';
-import { act, ask, at, boxOf, contractAt, inTurn, mustBe, prepare, refusalOf, rehearse, server, submit } from './stellar';
+import {
+  act,
+  ask,
+  at,
+  boxOf,
+  contractAt,
+  inTurn,
+  mustBe,
+  prepare,
+  refusalOf,
+  rehearse,
+  server,
+  submit,
+} from './stellar';
 import { val } from './values';
 import { No, Unsure } from './words';
 import { shelf, world } from './world';
@@ -26,14 +50,21 @@ const keepCard = (c: Card) => write([c, ...cards()]);
 /** Keeps a card that somebody else has made and handed over. */
 export function adopt(id: string, key: string): Card {
   if (!StrKey.isValidContract(id)) throw new No('That is not a card. It starts with C and has 56 letters.');
-  if (!StrKey.isValidEd25519SecretSeed(key)) throw new No('That is not the key of a card. It starts with S and has 56 letters.');
+  if (!StrKey.isValidEd25519SecretSeed(key))
+    throw new No('That is not the key of a card. It starts with S and has 56 letters.');
   const card = { id, key, at: Date.now() };
   if (!cards().some((c) => c.id === id)) keepCard(card);
   return card;
 }
 /** Forgets a card that was never made, or one that is empty. */
 export const dropCard = (c: Card) => write(cards().filter((x) => x.id !== c.id));
-const rule = (r: Rule) => val.form({ site: val.text(r.site), limit: val.amount(toUnits(r.limit)), every: val.time(r.every * 1000), proved: xdr.ScVal.scvBool(r.proved) });
+const rule = (r: Rule) =>
+  val.form({
+    site: val.text(r.site),
+    limit: val.amount(toUnits(r.limit)),
+    every: val.time(r.every * 1000),
+    proved: xdr.ScVal.scvBool(r.proved),
+  });
 
 const REFUSALS: Record<number, string> = {
   1: 'The card pays websites in dollars and does nothing else.',
@@ -58,9 +89,18 @@ async function make(owner: Signer, rules: Rule[]): Promise<Card> {
     address: new Address(owner.id),
     salt: salt as never,
     wasmHash: Uint8Array.from(world.card.match(/../g)!, (h) => parseInt(h, 16)) as never,
-    constructorArgs: [val.who(world.counter), val.who(owner.id), val.who(world.dollar), val.bytes(holder.rawPublicKey()), val.list(rules.map(rule))],
+    constructorArgs: [
+      val.who(world.counter),
+      val.who(owner.id),
+      val.who(world.dollar),
+      val.bytes(holder.rawPublicKey()),
+      val.list(rules.map(rule)),
+    ],
   });
-  const t = new TransactionBuilder(await at(owner.id), { fee: '2000000', networkPassphrase: world.network }).addOperation(op).setTimeout(90).build();
+  const t = new TransactionBuilder(await at(owner.id), { fee: '2000000', networkPassphrase: world.network })
+    .addOperation(op)
+    .setTimeout(90)
+    .build();
   try {
     await submit(owner, await prepare(t));
   } catch (e) {
@@ -70,21 +110,30 @@ async function make(owner: Signer, rules: Rule[]): Promise<Card> {
   return card;
 }
 
-export const load = (owner: Signer, card: string, amount: number) => act<null>(owner, world.dollar, 'transfer', val.who(owner.id), val.who(card), val.amount(toUnits(amount)));
+export const load = (owner: Signer, card: string, amount: number) =>
+  act<null>(owner, world.dollar, 'transfer', val.who(owner.id), val.who(card), val.amount(toUnits(amount)));
 export const allow = (owner: Signer, card: string, r: Rule) => act<null>(owner, card, 'allow', rule(r));
 export const forbid = (owner: Signer, card: string, site: string) => act<null>(owner, card, 'forbid', val.text(site));
-export const take = (owner: Signer, card: string, amount: number) => act<null>(owner, card, 'take', val.amount(toUnits(amount)));
+export const take = (owner: Signer, card: string, amount: number) =>
+  act<null>(owner, card, 'take', val.amount(toUnits(amount)));
 export const inCard = (card: string) => ask<bigint>(world.dollar, 'balance', val.who(card)).then(fromUnits);
 export const linesOf = async (card: string): Promise<Line[]> => {
   const raw = await ask<[{ site: string; limit: bigint; every: bigint; proved: boolean }, bigint][]>(card, 'rules');
-  return raw.map(([r, left]) => ({ site: r.site, limit: fromUnits(r.limit), every: Number(r.every), proved: r.proved, left: fromUnits(left) }));
+  return raw.map(([r, left]) => ({
+    site: r.site,
+    limit: fromUnits(r.limit),
+    every: Number(r.every),
+    proved: r.proved,
+    left: fromUnits(left),
+  }));
 };
 
 /**
  * Pays with the card. `payer` only sends the transaction and pays its fee, and could be anybody. Whether the money
  * moves is decided by the card itself, on the network, from the signature of its holder.
  */
-export const useCard = (payer: Signer, card: Card, site: string, amount: number): Promise<string> => inTurn(payer, () => use(payer, card, site, amount));
+export const useCard = (payer: Signer, card: Card, site: string, amount: number): Promise<string> =>
+  inTurn(payer, () => use(payer, card, site, amount));
 
 async function use(payer: Signer, card: Card, site: string, amount: number): Promise<string> {
   const holder = Keypair.fromSecret(card.key);
@@ -99,13 +148,24 @@ async function use(payer: Signer, card: Card, site: string, amount: number): Pro
   // The holder signs for this payment and for nothing that a server puts in its place.
   for (const entry of first.result!.auth) mustBe(entry, (plain.operations[0] as Operation.InvokeHostFunction).func);
   const until = first.latestLedger + 60;
-  const auth = await Promise.all(first.result!.auth.map((entry) => authorizeEntry(entry, async (p) => ({ signatureScVal: val.bytes(holder.sign(hash(p.toXDR()))) }) as never, until, world.network)));
+  const auth = await Promise.all(
+    first.result!.auth.map((entry) =>
+      authorizeEntry(
+        entry,
+        async (p) => ({ signatureScVal: val.bytes(holder.sign(hash(p.toXDR()))) }) as never,
+        until,
+        world.network,
+      ),
+    ),
+  );
   const signed = await build(auth);
   const checked = await server.simulateTransaction(signed);
   if (rpc.Api.isSimulationError(checked)) {
     const code = refusalOf(card.id, checked);
     if (code) throw new No(REFUSALS[code] ?? 'The card refused.', code);
-    throw /Auth, InvalidAction|Crypto/.test(checked.error) ? new No('This key does not belong to the card.') : new Error(checked.error);
+    throw /Auth, InvalidAction|Crypto/.test(checked.error)
+      ? new No('This key does not belong to the card.')
+      : new Error(checked.error);
   }
   return (await submit(payer, rpc.assembleTransaction(signed, checked).build() as Transaction)).tx;
 }

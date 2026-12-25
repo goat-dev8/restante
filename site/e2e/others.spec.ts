@@ -58,11 +58,17 @@ test('a late answer about one invoice never stands under another', async ({ page
 test('a long list that breaks in the middle never pays anybody twice', async ({ page }) => {
   await page.goto('/practice/many');
   const run = Date.now().toString(36);
-  await page.getByLabel('or write it here').fill(Array.from({ length: 21 }, (_, i) => `n${i}-${run}.example,0.01`).join('\n'));
+  await page
+    .getByLabel('or write it here')
+    .fill(Array.from({ length: 21 }, (_, i) => `n${i}-${run}.example,0.01`).join('\n'));
   let sent = 0;
   await page.route('**/soroban-testnet.stellar.org/**', async (route) => {
     const body = route.request().postData() ?? '';
-    if (body.includes('"sendTransaction"') && (await page.evaluate(() => localStorage.getItem('restante.practice.posted') ?? '')).includes('"open":')) sent++;
+    if (
+      body.includes('"sendTransaction"') &&
+      (await page.evaluate(() => localStorage.getItem('restante.practice.posted') ?? '')).includes('"open":')
+    )
+      sent++;
     // After the first twenty the network does not answer any more.
     return sent === 1 && body.includes('"getLedgerEntries"') ? route.abort() : route.continue();
   });
@@ -71,7 +77,9 @@ test('a long list that breaks in the middle never pays anybody twice', async ({ 
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await page.getByRole('button', { name: 'Post one letter' }).click();
   await expect(page.getByRole('heading', { name: 'one letter is posted' })).toBeVisible({ timeout: 60_000 });
-  const names = await page.evaluate(() => (JSON.parse(localStorage.getItem('restante.practice.posted')!) as { name: string }[]).map((p) => p.name));
+  const names = await page.evaluate(() =>
+    (JSON.parse(localStorage.getItem('restante.practice.posted')!) as { name: string }[]).map((p) => p.name),
+  );
   expect(new Set(names).size).toBe(21);
   expect(names).toHaveLength(21);
 });

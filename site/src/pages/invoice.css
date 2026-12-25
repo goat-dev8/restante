@@ -58,7 +58,9 @@
   gap: 18px;
   padding: clamp(24px, 3.4vw, 46px);
   background: var(--sheet);
-  box-shadow: 0 1px 2px rgb(36 16 38 / 0.18), 0 22px 40px -26px rgb(36 16 38 / 0.45);
+  box-shadow:
+    0 1px 2px rgb(36 16 38 / 0.18),
+    0 22px 40px -26px rgb(36 16 38 / 0.45);
 }
 .answer + .answer,
 .desk__say .answer:not(:first-child) {

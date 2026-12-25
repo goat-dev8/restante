@@ -108,7 +108,13 @@ svg {
   inset: 0;
   z-index: 40;
   pointer-events: none;
-  background: repeating-linear-gradient(122deg, var(--red) 0 26px, var(--tissue) 26px 40px, var(--violet) 40px 66px, var(--tissue) 66px 80px);
+  background: repeating-linear-gradient(
+    122deg,
+    var(--red) 0 26px,
+    var(--tissue) 26px 40px,
+    var(--violet) 40px 66px,
+    var(--tissue) 66px 80px
+  );
   /* A frame: everything except the middle. */
   mask:
     linear-gradient(#000 0 0) top / 100% var(--edge) no-repeat,
@@ -178,7 +184,9 @@ svg {
   letter-spacing: 0.015em;
   text-align: center;
   text-decoration: none;
-  transition: transform 0.16s, box-shadow 0.16s;
+  transition:
+    transform 0.16s,
+    box-shadow 0.16s;
 }
 @media (hover: hover) {
   .label:not(:disabled):hover {

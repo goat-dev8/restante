@@ -18,7 +18,17 @@ const kept = (name: string): Open | null => {
 const OVER = ['completed', 'refunded', 'expired', 'error', 'no_market', 'too_small', 'too_large'];
 
 /** From the account of a website to a bank. The website logs in as itself, and its owner signs for it. */
-export function Cash({ name, box, dollars, onChange }: { name: string; box: string; dollars: number; onChange: () => void }) {
+export function Cash({
+  name,
+  box,
+  dollars,
+  onChange,
+}: {
+  name: string;
+  box: string;
+  dollars: number;
+  onChange: () => void;
+}) {
   const purse = usePurse();
   const [amount, setAmount] = useState(String(Math.min(5, Math.floor(dollars))));
   const [job, setJob] = useState(() => kept(name));
@@ -90,14 +100,27 @@ export function Cash({ name, box, dollars, onChange }: { name: string; box: stri
       {!job && (
         <>
           <p>
-            Through a cash desk that takes dollars on Stellar, {live ? world.anchor : 'here the one the Stellar foundation keeps for tests. It takes up to $10 and pays out nothing real'}. {name} logs in there as itself, and you sign for it.
+            Through a cash desk that takes dollars on Stellar,{' '}
+            {live
+              ? world.anchor
+              : 'here the one the Stellar foundation keeps for tests. It takes up to $10 and pays out nothing real'}
+            . {name} logs in there as itself, and you sign for it.
           </p>
           <div className="row">
             <label className="field">
               <span>Dollars</span>
-              <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
+              <input
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
+              />
             </label>
-            <button type="button" className="label" disabled={!!busy || !(Number(amount) > 0) || Number(amount) > dollars} onClick={() => void start()}>
+            <button
+              type="button"
+              className="label"
+              disabled={!!busy || !(Number(amount) > 0) || Number(amount) > dollars}
+              onClick={() => void start()}
+            >
               {busy ? 'Logging in' : 'Go to the cash desk'}
             </button>
           </div>
@@ -118,20 +141,33 @@ export function Cash({ name, box, dollars, onChange }: { name: string; box: stri
             <>
               <p>
                 It waits for <b>{money(state.amount)}</b> from {name}, at {cut(state.to, 5, 5)}.
-                {state.amount !== job.amount && ` You asked for ${money(job.amount)}, so look at the form again before you send.`}
+                {state.amount !== job.amount &&
+                  ` You asked for ${money(job.amount)}, so look at the form again before you send.`}
               </p>
-              <button type="button" className="label is-red" disabled={!!busy || state.amount > dollars} onClick={() => void send()}>
+              <button
+                type="button"
+                className="label is-red"
+                disabled={!!busy || state.amount > dollars}
+                onClick={() => void send()}
+              >
                 {busy ? 'Paying' : `Send it ${money(state.amount)}`}
               </button>
             </>
           )}
-          {state && !OVER.includes(state.status) && state.status !== 'incomplete' && (job.paid || state.status !== 'pending_user_transfer_start') && <p>The cash desk has it and is paying it out.</p>}
+          {state &&
+            !OVER.includes(state.status) &&
+            state.status !== 'incomplete' &&
+            (job.paid || state.status !== 'pending_user_transfer_start') && (
+              <p>The cash desk has it and is paying it out.</p>
+            )}
           {state?.status === 'completed' && (
             <p>
               <span className="rubber is-good">Paid out</span> {state.out && `${state.out} went to the bank.`}
             </p>
           )}
-          {state && OVER.includes(state.status) && state.status !== 'completed' && <p className="no">The cash desk stopped: {state.message || state.status.replaceAll('_', ' ')}.</p>}
+          {state && OVER.includes(state.status) && state.status !== 'completed' && (
+            <p className="no">The cash desk stopped: {state.message || state.status.replaceAll('_', ' ')}.</p>
+          )}
           <div className="row">
             {state?.more && (
               <a href={state.more} target="_blank" rel="noreferrer">

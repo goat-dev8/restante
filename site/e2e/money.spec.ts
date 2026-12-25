@@ -22,7 +22,9 @@ test('money goes to a website and comes back', async ({ page }) => {
 });
 
 /** Whether this request sends a letter, and not the money that opens the test wallet. */
-const isLetter = async (page: Page, body: string | null) => isSending(body) && (await page.evaluate(() => localStorage.getItem('restante.posted') ?? '').catch(() => '')).includes('"open":');
+const isLetter = async (page: Page, body: string | null) =>
+  isSending(body) &&
+  (await page.evaluate(() => localStorage.getItem('restante.posted') ?? '').catch(() => '')).includes('"open":');
 
 test('the answer gets lost right after the money has left', async ({ page }) => {
   await write(page, 'example.org', 'Lost answer');
@@ -76,7 +78,12 @@ test('more than there is in the wallet cannot be posted', async ({ page }) => {
 
 test('the page is closed while the money is on its way', async ({ page, context }) => {
   await write(page, 'example.net', 'Closed');
-  const left = page.waitForResponse(async (r) => isSending(r.request().postData()) && (await page.evaluate(() => localStorage.getItem('restante.posted') ?? '')).includes('"open":'), { timeout: 80_000 });
+  const left = page.waitForResponse(
+    async (r) =>
+      isSending(r.request().postData()) &&
+      (await page.evaluate(() => localStorage.getItem('restante.posted') ?? '')).includes('"open":'),
+    { timeout: 80_000 },
+  );
   await press(page);
   await left;
   await page.close();

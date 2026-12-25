@@ -44,13 +44,16 @@ const upload = async (c) => {
   await me.run(`upload ${c}`, Operation.uploadContractWasm({ wasm: wasm(c) }));
   return sha(wasm(c));
 };
-const create = (what, wasmHash, args) => me.run(what, Operation.createCustomContract({ address: new Address(me.id), wasmHash, constructorArgs: args }));
+const create = (what, wasmHash, args) =>
+  me.run(what, Operation.createCustomContract({ address: new Address(me.id), wasmHash, constructorArgs: args }));
 
 console.log(`${name}, from ${me.id}${dry ? ', only counting' : ''}`);
 const code = {};
 for (const c of ['clerk', 'counter', 'pobox', 'invoice', 'card']) code[c] = await upload(c);
 if (dry) {
-  console.log(`\nUploading costs about ${me.spent.toFixed(1)} XLM. Creating the contracts and teaching the clerk adds a few more.`);
+  console.log(
+    `\nUploading costs about ${me.spent.toFixed(1)} XLM. Creating the contracts and teaching the clerk adds a few more.`,
+  );
   console.log('Nothing was sent. Add --spend to do it with real XLM.');
   process.exit(0);
 }
@@ -64,10 +67,21 @@ const roots = [rootOf(keyOf(x2), until(x2)), rootOf(keyOf(cert('root-ye')), unti
 async function office(what, roots, authorities, wait) {
   const clerk = await create(`create ${what}clerk`, code.clerk, [xdr.ScVal.scvVec(roots)]);
   for (const [c, by] of authorities) {
-    const id = await me.call(`learn ${c}`, clerk, 'learn', v.bytes(cert(c)), v.bytes(idOf(cert(by))), v.bytes(hint(cert(c))));
+    const id = await me.call(
+      `learn ${c}`,
+      clerk,
+      'learn',
+      v.bytes(cert(c)),
+      v.bytes(idOf(cert(by))),
+      v.bytes(hint(cert(c))),
+    );
     if (!Buffer.from(id).equals(idOf(cert(c)))) throw new Error(`the clerk learned something else than ${c}`);
   }
-  const counter = await create(`create ${what}counter`, code.counter, [v.who(clerk), v.bytes(code.pobox), v.u64(BigInt(wait))]);
+  const counter = await create(`create ${what}counter`, code.counter, [
+    v.who(clerk),
+    v.bytes(code.pobox),
+    v.u64(BigInt(wait)),
+  ]);
   const invoice = await create(`create ${what}invoice`, code.invoice, [v.who(counter)]);
   const hashes = Object.fromEntries(Object.entries(code).map(([c, h]) => [c, h.toString('hex')]));
   return { counter, clerk, invoice, code: hashes, wait, since: new Date().toISOString().slice(0, 10) };

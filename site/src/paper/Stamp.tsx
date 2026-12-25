@@ -29,7 +29,10 @@ function engraving(seed: string) {
     const steps = 420;
     for (let i = 0; i <= steps; i++) {
       const a = (i / steps) * Math.PI * 2 * turns;
-      const r = size + Math.sin((petals * a) / turns + phase) * swing + Math.cos(((petals + 3 + layer) * a) / turns) * swing * 0.4;
+      const r =
+        size +
+        Math.sin((petals * a) / turns + phase) * swing +
+        Math.cos(((petals + 3 + layer) * a) / turns) * swing * 0.4;
       d += `${i ? 'L' : 'M'}${(60 + r * Math.cos(a)).toFixed(1)} ${(66 + r * Math.sin(a)).toFixed(1)}`;
     }
     return `${d}Z`;

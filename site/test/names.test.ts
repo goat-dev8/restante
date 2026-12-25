@@ -16,7 +16,8 @@ describe('what somebody types', () => {
     expect(asAddress('www2.example.com')).toBe('www2.example.com');
   });
   it('never sends the money for a person to their mail company', () => {
-    for (const s of ['anna@gmail.com', 'mailto:anna@gmail.com', 'https://anna@gmail.com', 'anna@gmail.com/x']) expect(asAddress(s), s).toBe('');
+    for (const s of ['anna@gmail.com', 'mailto:anna@gmail.com', 'https://anna@gmail.com', 'anna@gmail.com/x'])
+      expect(asAddress(s), s).toBe('');
     expect(why('anna@gmail.com')).toContain('email');
   });
   it('says why something is no web address', () => {
@@ -35,7 +36,11 @@ describe('what somebody types', () => {
 
 describe('names that look like others', () => {
   it('writes other languages the way people do', () => {
-    for (const [typed, name] of [['bücher.example', 'xn--bcher-kva.example'], ['münchen.de', 'xn--mnchen-3ya.de'], ['東京.jp', 'xn--1lqs71d.jp']] as const) {
+    for (const [typed, name] of [
+      ['bücher.example', 'xn--bcher-kva.example'],
+      ['münchen.de', 'xn--mnchen-3ya.de'],
+      ['東京.jp', 'xn--1lqs71d.jp'],
+    ] as const) {
       const r = readAddress(typed);
       expect(r).toMatchObject({ name, shown: typed, odd: false });
       expect(readAddress(name)).toMatchObject({ shown: typed });
@@ -53,6 +58,15 @@ describe('names that look like others', () => {
     expect(mistakenFor('gihtub.com')).toBe('github');
   });
   it('does not trouble the real ones', () => {
-    for (const s of ['paypal.com', 'google.co.uk', 'example.com', 'apple.com', 'eff.org', 'stellar.org', 'pages.github.io']) expect(mistakenFor(s), s).toBe('');
+    for (const s of [
+      'paypal.com',
+      'google.co.uk',
+      'example.com',
+      'apple.com',
+      'eff.org',
+      'stellar.org',
+      'pages.github.io',
+    ])
+      expect(mistakenFor(s), s).toBe('');
   });
 });

@@ -11,7 +11,8 @@ export function Tell({ p, small = false }: { p: Posted; small?: boolean }) {
   const { copied, copy } = useCopy();
   if (p.number === null) return null;
   const n = notice({ ...p, number: p.number });
-  const mail = (to: string) => `mailto:${to}?subject=${encodeURIComponent(n.subject)}&body=${encodeURIComponent(n.body)}`;
+  const mail = (to: string) =>
+    `mailto:${to}?subject=${encodeURIComponent(n.subject)}&body=${encodeURIComponent(n.body)}`;
   return (
     <>
       <button type="button" className={small ? undefined : 'label is-red'} onClick={() => setOpen(true)}>
@@ -19,7 +20,10 @@ export function Tell({ p, small = false }: { p: Posted; small?: boolean }) {
       </button>
       {open && (
         <Slip title={`Tell ${p.name}`} onClose={() => setOpen(false)}>
-          <p>The owner does not know yet. Write to somebody there you already know, so that it does not look like a trick.</p>
+          <p>
+            The owner does not know yet. Write to somebody there you already know, so that it does not look like a
+            trick.
+          </p>
           <a className="label is-red" href={mail('')}>
             Write an email
           </a>

@@ -27,7 +27,15 @@ export function Copy({ text, children }: { text: string; children: ReactNode }) 
 }
 
 /** A plain button that copies something. */
-export function CopyButton({ text, children, className = 'label' }: { text: string; children: ReactNode; className?: string }) {
+export function CopyButton({
+  text,
+  children,
+  className = 'label',
+}: {
+  text: string;
+  children: ReactNode;
+  className?: string;
+}) {
   const { copied, copy } = useCopy();
   return (
     <button type="button" className={className} onClick={() => copy(text)}>

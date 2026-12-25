@@ -13,7 +13,14 @@ let list: Promise<Map<string, string>> | undefined;
 const servers = () =>
   (list ??= fetch(LIST, { signal: AbortSignal.timeout(9000) })
     .then((r) => r.json() as Promise<{ services: [string[], string[]][] }>)
-    .then((d) => new Map(d.services.flatMap(([ends, at]) => ends.map((e) => [e, at.find((u) => u.startsWith('https')) ?? at[0]!] as const))))
+    .then(
+      (d) =>
+        new Map(
+          d.services.flatMap(([ends, at]) =>
+            ends.map((e) => [e, at.find((u) => u.startsWith('https')) ?? at[0]!] as const),
+          ),
+        ),
+    )
     .catch((e) => ((list = undefined), Promise.reject(e))));
 
 /** Null when the register does not say. Many countries keep it to themselves. */
@@ -25,7 +32,10 @@ export async function ageOf(name: string): Promise<Age | null> {
   // The address that was bought is the shortest one the register knows: example.com, or example.co.uk.
   for (let n = 2; n <= Math.min(3, parts.length); n++) {
     const bought = parts.slice(-n).join('.');
-    const r = await fetch(`${server.replace(/\/$/, '')}/domain/${bought}`, { headers: { accept: 'application/rdap+json' }, signal: AbortSignal.timeout(8000) });
+    const r = await fetch(`${server.replace(/\/$/, '')}/domain/${bought}`, {
+      headers: { accept: 'application/rdap+json' },
+      signal: AbortSignal.timeout(8000),
+    });
     if (!r.ok) continue;
     const day = ((await r.json()) as Events).events?.find((e) => e.eventAction === 'registration')?.eventDate;
     if (day) return { since: new Date(day), name: bought };

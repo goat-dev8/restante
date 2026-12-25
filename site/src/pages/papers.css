@@ -11,7 +11,9 @@
   border: 1px solid var(--rule);
   outline: 5px double var(--violet);
   outline-offset: -14px;
-  box-shadow: 0 2px 4px rgb(36 16 38 / 0.2), 0 30px 46px -26px rgb(36 16 38 / 0.55);
+  box-shadow:
+    0 2px 4px rgb(36 16 38 / 0.2),
+    0 30px 46px -26px rgb(36 16 38 / 0.55);
 }
 .papers__back {
   position: absolute;

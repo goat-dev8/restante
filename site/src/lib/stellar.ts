@@ -1,4 +1,17 @@
-import { Account, Address, hash, humanizeEvents, Keypair, Operation, rpc, scValToNative, StrKey, type Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import {
+  Account,
+  Address,
+  hash,
+  humanizeEvents,
+  Keypair,
+  Operation,
+  rpc,
+  scValToNative,
+  StrKey,
+  type Transaction,
+  TransactionBuilder,
+  xdr,
+} from '@stellar/stellar-sdk';
 
 import { remember, settled } from './open';
 import type { Signer } from './signer';
@@ -11,7 +24,10 @@ export const server = new rpc.Server(world.rpc, { timeout: 20_000 });
 const NOBODY = StrKey.encodeEd25519PublicKey(new Uint8Array(32) as never);
 
 const call = (from: Account, contract: string, fn: string, args: xdr.ScVal[]) =>
-  new TransactionBuilder(from, { fee: '2000000', networkPassphrase: world.network }).addOperation(Operation.invokeContractFunction({ contract, function: fn, args })).setTimeout(90).build();
+  new TransactionBuilder(from, { fee: '2000000', networkPassphrase: world.network })
+    .addOperation(Operation.invokeContractFunction({ contract, function: fn, args }))
+    .setTimeout(90)
+    .build();
 
 /** Every refusal in the events of a trial run, in the order in which it happened. */
 const refusals = (r: rpc.Api.SimulateTransactionErrorResponse) =>
@@ -24,7 +40,8 @@ const refusals = (r: rpc.Api.SimulateTransactionErrorResponse) =>
  * The number with which this contract refused. When an account says no to a signature, the network only answers that
  * something was not approved. Who refused and why stands in the events that come with the answer.
  */
-export const refusalOf = (contract: string, r: rpc.Api.SimulateTransactionErrorResponse) => refusals(r).find((e) => e.at === contract)?.code ?? 0;
+export const refusalOf = (contract: string, r: rpc.Api.SimulateTransactionErrorResponse) =>
+  refusals(r).find((e) => e.at === contract)?.code ?? 0;
 
 /** Runs a transaction on the network without sending it. Throws `Refused` with the contract that said no. */
 export async function rehearse(t: Transaction): Promise<rpc.Api.SimulateTransactionSuccessResponse> {
@@ -46,11 +63,16 @@ export async function prepare(t: Transaction): Promise<Transaction> {
 export function mustBe(entry: xdr.SorobanAuthorizationEntry, asked: xdr.HostFunction): void {
   const f = entry.rootInvocation.function;
   const same =
-    (f.type === 'sorobanAuthorizedFunctionTypeContractFn' && asked.type === 'hostFunctionTypeInvokeContract' && equal(f.value, asked.value)) ||
-    (f.type === 'sorobanAuthorizedFunctionTypeCreateContractV2HostFn' && asked.type === 'hostFunctionTypeCreateContractV2' && equal(f.value, asked.value));
+    (f.type === 'sorobanAuthorizedFunctionTypeContractFn' &&
+      asked.type === 'hostFunctionTypeInvokeContract' &&
+      equal(f.value, asked.value)) ||
+    (f.type === 'sorobanAuthorizedFunctionTypeCreateContractV2HostFn' &&
+      asked.type === 'hostFunctionTypeCreateContractV2' &&
+      equal(f.value, asked.value));
   if (!same) throw new No('The server wanted an approval for something you did not ask for. Nothing was signed.');
 }
-const equal = (a: { toXDR(f: 'base64'): string }, b: { toXDR(f: 'base64'): string }) => a.toXDR('base64') === b.toXDR('base64');
+const equal = (a: { toXDR(f: 'base64'): string }, b: { toXDR(f: 'base64'): string }) =>
+  a.toXDR('base64') === b.toXDR('base64');
 
 /** Asks a contract. Nothing is sent, so it needs no wallet and costs nothing. */
 export async function ask<T>(contract: string, fn: string, ...args: xdr.ScVal[]): Promise<T> {
@@ -69,7 +91,12 @@ export async function exists(contract: string): Promise<boolean> {
 }
 
 /** Sends a call and waits until it is written down. */
-export async function act<T>(who: Signer, contract: string, fn: string, ...args: xdr.ScVal[]): Promise<{ tx: string; value: T }> {
+export async function act<T>(
+  who: Signer,
+  contract: string,
+  fn: string,
+  ...args: xdr.ScVal[]
+): Promise<{ tx: string; value: T }> {
   return actAndTell<T>(who, undefined, contract, fn, ...args);
 }
 
@@ -81,12 +108,19 @@ async function numberNow(who: string): Promise<bigint> {
   const key = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(who).xdrAccountId() }));
   const { entries } = await server.getLedgerEntries(key);
   const entry = entries[0]?.val;
-  if (entry?.type !== 'account') throw new No('This account does not exist on the network yet. Send it a few XLM first.');
+  if (entry?.type !== 'account')
+    throw new No('This account does not exist on the network yet. Send it a few XLM first.');
   return BigInt(entry.value.seqNum.toString());
 }
 
 /** The same. `told` hears the number of the transaction before it is sent, so that it can be found again whatever happens. */
-export async function actAndTell<T>(who: Signer, told: ((tx: string) => void) | undefined, contract: string, fn: string, ...args: xdr.ScVal[]): Promise<{ tx: string; value: T }> {
+export async function actAndTell<T>(
+  who: Signer,
+  told: ((tx: string) => void) | undefined,
+  contract: string,
+  fn: string,
+  ...args: xdr.ScVal[]
+): Promise<{ tx: string; value: T }> {
   return inTurn(who, async () => submit<T>(who, await prepare(call(await at(who.id), contract, fn, args)), told));
 }
 
@@ -94,7 +128,8 @@ export async function actAndTell<T>(who: Signer, told: ((tx: string) => void) | 
  * Transactions of one account are numbered, and two with the same number cannot both arrive. So the tabs of this browser
  * take turns.
  */
-export const inTurn = <T>(who: Signer, work: () => Promise<T>): Promise<T> => (globalThis.navigator?.locks ? navigator.locks.request(`restante.send.${who.id}`, work).then((r) => r as T) : work());
+export const inTurn = <T>(who: Signer, work: () => Promise<T>): Promise<T> =>
+  globalThis.navigator?.locks ? navigator.locks.request(`restante.send.${who.id}`, work).then((r) => r as T) : work();
 
 /** More than this for one call is not the price of the call, but months of rent that somebody else should have paid. */
 const DEAR = 5;
@@ -106,9 +141,16 @@ const DEAR = 5;
  * never arrive. So this ends with a yes or a no, and only if the network stays silent for minutes with `Unsure`. If its
  * answer got lost it is sent again, which is safe: it is the same one, and the network takes it once.
  */
-export async function submit<T>(who: Signer, t: Transaction, told?: (tx: string) => void): Promise<{ tx: string; value: T }> {
+export async function submit<T>(
+  who: Signer,
+  t: Transaction,
+  told?: (tx: string) => void,
+): Promise<{ tx: string; value: T }> {
   const fee = Number(t.fee) / 1e7;
-  if (live && fee > DEAR) throw new No(`The network asks ${fee.toFixed(1)} XLM for this, because the contracts have been asleep. Nothing has moved. Somebody has to wake them first: see docs/MAINNET.md.`);
+  if (live && fee > DEAR)
+    throw new No(
+      `The network asks ${fee.toFixed(1)} XLM for this, because the contracts have been asleep. Nothing has moved. Somebody has to wake them first: see docs/MAINNET.md.`,
+    );
   const signed = await who.sign(t);
   const tx = hexOf(signed.hash());
   told?.(tx);
@@ -132,7 +174,8 @@ async function arrival<T>(signed: Transaction, tx: string): Promise<T> {
     if (!taken) {
       const sent = await server.sendTransaction(signed).catch(() => null);
       // After a lost answer a no may only mean that the first one has arrived already.
-      if (sent?.status === 'ERROR' && !doubt) throw new No('The network did not take this. Nothing has moved. Please try again.');
+      if (sent?.status === 'ERROR' && !doubt)
+        throw new No('The network did not take this. Nothing has moved. Please try again.');
       taken = !!sent && sent.status !== 'TRY_AGAIN_LATER';
       doubt ||= !sent;
     }
@@ -141,8 +184,12 @@ async function arrival<T>(signed: Transaction, tx: string): Promise<T> {
     if (now) heard = Date.now();
     if (now?.state === 'done') return now.value;
     if (now?.state === 'failed') throw new No('The network refused this. Nothing has moved.');
-    if (now?.state === 'never') throw new No('This did not arrive in time, so it never will. Nothing has moved. Please try again.');
-    if (now && i % 8 === 7 && (await overtaken(signed, tx))) throw new No('This wallet did something else at the same moment, so the network did not take this. Nothing has moved.');
+    if (now?.state === 'never')
+      throw new No('This did not arrive in time, so it never will. Nothing has moved. Please try again.');
+    if (now && i % 8 === 7 && (await overtaken(signed, tx)))
+      throw new No(
+        'This wallet did something else at the same moment, so the network did not take this. Nothing has moved.',
+      );
   }
   throw new Unsure(tx);
 }
@@ -160,7 +207,8 @@ type Fate<T> = { state: 'done'; value: T } | { state: 'failed' | 'waiting' | 'ne
 /** What the network knows about a transaction. It remembers for about a week. `until` is when the transaction ends. */
 export async function whatBecameOf<T>(tx: string, until = 0): Promise<Fate<T>> {
   const r = await server.getTransaction(tx);
-  if (r.status === rpc.Api.GetTransactionStatus.SUCCESS) return { state: 'done', value: (r.returnValue ? scValToNative(r.returnValue) : null) as T };
+  if (r.status === rpc.Api.GetTransactionStatus.SUCCESS)
+    return { state: 'done', value: (r.returnValue ? scValToNative(r.returnValue) : null) as T };
   if (r.status === rpc.Api.GetTransactionStatus.FAILED) return { state: 'failed' };
   return { state: until && Number(r.latestLedgerCloseTime) > until + 10 ? 'never' : 'waiting' };
 }
@@ -193,8 +241,14 @@ export function numberOf(from: string, mark: bigint): string {
 
 /** Where a contract will be that this account puts on the network with this salt. */
 export function contractAt(maker: string, salt: Uint8Array): string {
-  const from = new xdr.ContractIdPreimageFromAddress({ address: new Address(maker).toScAddress(), salt: salt as never });
-  const id = new xdr.HashIdPreimageContractId({ networkId: hash(new TextEncoder().encode(world.network) as never) as never, contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(from) });
+  const from = new xdr.ContractIdPreimageFromAddress({
+    address: new Address(maker).toScAddress(),
+    salt: salt as never,
+  });
+  const id = new xdr.HashIdPreimageContractId({
+    networkId: hash(new TextEncoder().encode(world.network) as never) as never,
+    contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(from),
+  });
   return StrKey.encodeContract(hash(xdr.HashIdPreimage.envelopeTypeContractId(id).toXDR()));
 }
 

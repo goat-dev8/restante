@@ -25,7 +25,15 @@ const CardPage = lazy(() => import('./pages/CardPage'));
 /** A horn, the old sign of the post, bent into an R. */
 export function Horn() {
   return (
-    <svg viewBox="0 0 48 40" aria-hidden fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round">
+    <svg
+      viewBox="0 0 48 40"
+      aria-hidden
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       <path d="M7 36V14a10 10 0 0 1 10-10h7a9.5 9.5 0 0 1 0 19H8" />
       <path d="M23 23l17 13" />
       <path d="M36.5 38.5l7-8.5" strokeWidth="4.2" />
@@ -102,18 +110,18 @@ createRoot(document.getElementById('root')!).render(
           {practice && <Practice />}
           <Waiting />
           <Net>
-          <Suspense fallback={<main className="lost" />}>
-            <Routes>
-              <Route path="/" element={<Write />} />
-              <Route path="/collect" element={<Collect />} />
-              <Route path="/sent" element={<Sent />} />
-              <Route path="/letter/:name/:number" element={<One />} />
-              <Route path="/many" element={<Many />} />
-              <Route path="/invoice" element={<Invoice />} />
-              <Route path="/card" element={<CardPage />} />
-              <Route path="*" element={<Lost />} />
-            </Routes>
-          </Suspense>
+            <Suspense fallback={<main className="lost" />}>
+              <Routes>
+                <Route path="/" element={<Write />} />
+                <Route path="/collect" element={<Collect />} />
+                <Route path="/sent" element={<Sent />} />
+                <Route path="/letter/:name/:number" element={<One />} />
+                <Route path="/many" element={<Many />} />
+                <Route path="/invoice" element={<Invoice />} />
+                <Route path="/card" element={<CardPage />} />
+                <Route path="*" element={<Lost />} />
+              </Routes>
+            </Suspense>
           </Net>
         </PurseShelf>
       </BrowserRouter>

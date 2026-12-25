@@ -5,13 +5,18 @@ import { notice } from '../src/lib/notice';
 import { readAmount, readTable, share } from '../src/lib/round';
 
 const shelf = new Map<string, string>();
-vi.stubGlobal('localStorage', { getItem: (k: string) => shelf.get(k) ?? null, setItem: (k: string, v: string) => shelf.set(k, v) });
+vi.stubGlobal('localStorage', {
+  getItem: (k: string) => shelf.get(k) ?? null,
+  setItem: (k: string, v: string) => shelf.set(k, v),
+});
 vi.stubGlobal('location', { origin: 'https://here.example' });
 beforeEach(() => shelf.clear());
 
 describe('a table of websites', () => {
   it('reads what a spreadsheet saves', () => {
-    const r = readTable('Website,Amount,Note\r\nexample.com,"1,250.50","June, ""last"" part"\r\nhttps://www.example.org/x,$5\r\n');
+    const r = readTable(
+      'Website,Amount,Note\r\nexample.com,"1,250.50","June, ""last"" part"\r\nhttps://www.example.org/x,$5\r\n',
+    );
     expect(r.left).toEqual([]);
     expect(r.rows).toEqual([
       { name: 'example.com', amount: 1250.5, note: 'June, "last" part' },
@@ -19,7 +24,8 @@ describe('a table of websites', () => {
     ]);
   });
   it('reads other separators', () => {
-    for (const s of [',', ';', '\t']) expect(readTable(`example.com${s}5${s}a\nexample.org${s}6${s}b`).rows.map((r) => r.amount)).toEqual([5, 6]);
+    for (const s of [',', ';', '\t'])
+      expect(readTable(`example.com${s}5${s}a\nexample.org${s}6${s}b`).rows.map((r) => r.amount)).toEqual([5, 6]);
   });
   it('says what it has left out, and why', () => {
     const r = readTable('example.com,5\nanna@gmail.com,7\nexample.org,-3\nexample.net,many');
@@ -29,7 +35,13 @@ describe('a table of websites', () => {
   it('finds the mark between the columns once for the whole file', () => {
     // A semicolon in a note is only a semicolon.
     const r = readTable('example.com,1200,Rent; December\nexample.org,5,Hosting');
-    expect(r).toEqual({ rows: [{ name: 'example.com', amount: 1200, note: 'Rent; December' }, { name: 'example.org', amount: 5, note: 'Hosting' }], left: [] });
+    expect(r).toEqual({
+      rows: [
+        { name: 'example.com', amount: 1200, note: 'Rent; December' },
+        { name: 'example.org', amount: 5, note: 'Hosting' },
+      ],
+      left: [],
+    });
     expect(readTable('example.com,5,one line; and a half').rows[0]!.note).toBe('one line; and a half');
   });
   it('never drops a line without a word', () => {
@@ -37,11 +49,26 @@ describe('a table of websites', () => {
     expect([r.rows.length, r.left.length]).toEqual([1, 1]);
   });
   it('reads a sum in one way or not at all', () => {
-    for (const [s, n] of [['5', 5], ['$1,250.50', 1250.5], ['1.250,50', 1250.5], ['0,5', 0.5], ['12 USDC', 12], ['5.5', 5.5]] as const) expect(readAmount(s), s).toBe(n);
+    for (const [s, n] of [
+      ['5', 5],
+      ['$1,250.50', 1250.5],
+      ['1.250,50', 1250.5],
+      ['0,5', 0.5],
+      ['12 USDC', 12],
+      ['5.5', 5.5],
+    ] as const)
+      expect(readAmount(s), s).toBe(n);
     for (const s of ['1.500', '0x10', '1e3', '-3', '', '1,2,3', '5.555']) expect(readAmount(s), s).toBe(null);
   });
   it('shares a sum to the cent', () => {
-    const rows = share(10, new Map([['a.example', ['x']], ['b.example', ['y', 'z']], ['c.example', ['1', '2', '3', '4']]]));
+    const rows = share(
+      10,
+      new Map([
+        ['a.example', ['x']],
+        ['b.example', ['y', 'z']],
+        ['c.example', ['1', '2', '3', '4']],
+      ]),
+    );
     expect(rows.map((r) => r.amount)).toEqual([3.34, 3.33, 3.33]);
     expect(rows[2]!.note).toBe('Thank you for 1, 2, 3 and 1 more');
   });
@@ -76,5 +103,6 @@ describe('what the owner is told', () => {
     expect(n.body).toContain('Nobody will ask you for a password');
     expect(n.body).not.toContain('cannot take it back');
   });
-  it('names the promise', () => expect(notice({ ...l, firm: Date.UTC(2027, 0, 5, 12) }).body).toContain('before 5 January 2027'));
+  it('names the promise', () =>
+    expect(notice({ ...l, firm: Date.UTC(2027, 0, 5, 12) }).body).toContain('before 5 January 2027'));
 });

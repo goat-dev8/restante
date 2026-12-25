@@ -1,14 +1,24 @@
 import { bytesOf, inside, numberOf, part } from './der';
 
 /** What a website's certificate says, read out for people. The contract reads the same bytes by itself. */
-export type Papers = { name: string; names: number; all: string[]; issuer: string; from: Date; until: Date; serial: string };
+export type Papers = {
+  name: string;
+  names: number;
+  all: string[];
+  issuer: string;
+  from: Date;
+  until: Date;
+  serial: string;
+};
 
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 
 function date(b: Uint8Array, p: { tag: number; at: number; to: number }) {
   const s = text(b.subarray(p.at, p.to));
   const [y, rest] = p.tag === 0x17 ? [`20${s.slice(0, 2)}`, s.slice(2)] : [s.slice(0, 4), s.slice(4)];
-  return new Date(`${y}-${rest.slice(0, 2)}-${rest.slice(2, 4)}T${rest.slice(4, 6)}:${rest.slice(6, 8)}:${rest.slice(8, 10)}Z`);
+  return new Date(
+    `${y}-${rest.slice(0, 2)}-${rest.slice(2, 4)}T${rest.slice(4, 6)}:${rest.slice(6, 8)}:${rest.slice(8, 10)}Z`,
+  );
 }
 
 export function readPapers(cert: Uint8Array): Papers {
@@ -27,8 +37,18 @@ export function readPapers(cert: Uint8Array): Papers {
     if (cert[id!.at] !== 0x55 || cert[id!.at + 1] !== 0x1d || cert[id!.at + 2] !== 0x11) continue;
     for (const n of inside(cert, rest.at(-1)!.at)) if (n.tag === 0x82) names.push(text(cert.subarray(n.at, n.to)));
   }
-  const serial = Array.from(cert.subarray(fields[1]!.at, fields[1]!.to), (x) => x.toString(16).padStart(2, '0')).join('');
-  return { name: names[0] ?? '', names: names.length, all: names, issuer: `${issuer[1] ?? ''} ${issuer.at(-1) ?? ''}`.trim(), from, until, serial };
+  const serial = Array.from(cert.subarray(fields[1]!.at, fields[1]!.to), (x) => x.toString(16).padStart(2, '0')).join(
+    '',
+  );
+  return {
+    name: names[0] ?? '',
+    names: names.length,
+    all: names,
+    issuer: `${issuer[1] ?? ''} ${issuer.at(-1) ?? ''}`.trim(),
+    from,
+    until,
+    serial,
+  };
 }
 
 /** Order of the P-384 curve. */

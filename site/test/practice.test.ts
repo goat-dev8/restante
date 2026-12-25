@@ -17,12 +17,20 @@ describe('papers of the practice office', () => {
     const { chain } = await practicePapers('a.example');
     const [body, , signature] = inside(chain[0]!);
     const key = inside(chain[1]!, inside(chain[1]!, inside(chain[1]!)[0]!.from)[6]!.from)[1]!;
-    const open = await crypto.subtle.importKey('raw', chain[1]!.slice(key.to - 97, key.to), { name: 'ECDSA', namedCurve: 'P-384' }, false, ['verify']);
+    const open = await crypto.subtle.importKey(
+      'raw',
+      chain[1]!.slice(key.to - 97, key.to),
+      { name: 'ECDSA', namedCurve: 'P-384' },
+      false,
+      ['verify'],
+    );
     const raw = new Uint8Array(96);
     inside(chain[0]!, signature!.at + 1).forEach((n, i) => {
       const b = chain[0]!.slice(n.at, n.to).slice(-48);
       raw.set(b, 48 * (i + 1) - b.length);
     });
-    expect(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-384' }, open, raw, chain[0]!.slice(body!.from, body!.to))).toBe(true);
+    expect(
+      await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-384' }, open, raw, chain[0]!.slice(body!.from, body!.to)),
+    ).toBe(true);
   });
 });

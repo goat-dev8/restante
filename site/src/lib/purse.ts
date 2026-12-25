@@ -46,13 +46,16 @@ export async function dollarsIn(id: string): Promise<number | null> {
 /** Makes an account able to hold dollars. On Stellar every account says for itself which money it takes. */
 export async function trust(who: Signer): Promise<void> {
   await inTurn(who, async () => {
-    const t = new TransactionBuilder(await at(who.id), { fee: '20000', networkPassphrase: world.network }).addOperation(Operation.changeTrust({ asset: dollar })).setTimeout(90);
+    const t = new TransactionBuilder(await at(who.id), { fee: '20000', networkPassphrase: world.network })
+      .addOperation(Operation.changeTrust({ asset: dollar }))
+      .setTimeout(90);
     await submit(who, t.build());
   });
 }
 
 /** Opens a wallet, or finds the one from last time, and sees to it that there are test dollars in it. */
-export const openPurse = (): Promise<Signer> => (globalThis.navigator?.locks ? navigator.locks.request(SHELF, () => fill()).then((s) => s) : fill());
+export const openPurse = (): Promise<Signer> =>
+  globalThis.navigator?.locks ? navigator.locks.request(SHELF, () => fill()).then((s) => s) : fill();
 
 /** Two tabs at once must not make two wallets, because the second would push the first one out. */
 async function fill(): Promise<Signer> {
@@ -75,7 +78,16 @@ async function fill(): Promise<Signer> {
   await inTurn(who, async () => {
     const t = new TransactionBuilder(await at(me), { fee: '20000', networkPassphrase: world.network }).setTimeout(90);
     if (!able) t.addOperation(Operation.changeTrust({ asset: dollar }));
-    t.addOperation(Operation.pathPaymentStrictSend({ sendAsset: Asset.native(), sendAmount: '60', destination: me, destAsset: dollar, destMin: '1', path: [] }));
+    t.addOperation(
+      Operation.pathPaymentStrictSend({
+        sendAsset: Asset.native(),
+        sendAmount: '60',
+        destination: me,
+        destAsset: dollar,
+        destMin: '1',
+        path: [],
+      }),
+    );
     await submit(who, t.build());
   });
   return who;

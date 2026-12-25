@@ -9,7 +9,15 @@ export function Slip({ title, onClose, children }: { title: string; onClose: () 
     if (!box.current?.open) box.current?.showModal();
   }, []);
   return (
-    <dialog className="over" ref={box} aria-label={title} onClose={onClose} onClick={(e) => e.target === e.currentTarget && box.current?.close()}>
+    // A click beside the sheet closes it. With the keyboard the Escape key does, which the browser sees to.
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
+    <dialog
+      className="over"
+      ref={box}
+      aria-label={title}
+      onClose={onClose}
+      onClick={(e) => e.target === e.currentTarget && box.current?.close()}
+    >
       <div className="over__in">
         <h2>{title}</h2>
         {children}

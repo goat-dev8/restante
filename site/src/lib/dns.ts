@@ -11,7 +11,10 @@ const ask = (name: string, type: string) => once(name, type).catch(() => once(na
 const once = (name: string, type: string) =>
   Promise.any(
     SERVICES.map(async (s): Promise<Reply> => {
-      const r = await fetch(`${s}?name=${encodeURIComponent(name)}&type=${type}`, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(7000) });
+      const r = await fetch(`${s}?name=${encodeURIComponent(name)}&type=${type}`, {
+        headers: { accept: 'application/dns-json' },
+        signal: AbortSignal.timeout(7000),
+      });
       if (!r.ok) throw new Error(`${r.status}`);
       return r.json();
     }),
@@ -28,12 +31,20 @@ export async function lookUp(name: string): Promise<Known> {
   if ((await ask(name, 'A')).Status === 3) return none;
   // Every name under github.io has an address, whether somebody has that account or not.
   const account = /^([a-z0-9-]+)\.github\.io$/.exec(name)?.[1];
-  if (account && (await fetch(`https://api.github.com/users/${account}`, { signal: AbortSignal.timeout(7000) }).catch(() => null))?.status === 404) return none;
+  if (
+    account &&
+    (await fetch(`https://api.github.com/users/${account}`, { signal: AbortSignal.timeout(7000) }).catch(() => null))
+      ?.status === 404
+  )
+    return none;
   const parts = name.split('.');
   // The nearest rule counts, from the address itself upwards.
   for (let i = 0; i < parts.length - 1; i++) {
-    const rules = ((await ask(parts.slice(i).join('.'), 'CAA')).Answer ?? []).filter((a) => a.type === 257).flatMap((a) => issuer(a.data) ?? []);
-    if (rules.length) return { exists: true, takes: rules.includes('letsencrypt.org'), only: [...new Set(rules.filter(Boolean))] };
+    const rules = ((await ask(parts.slice(i).join('.'), 'CAA')).Answer ?? [])
+      .filter((a) => a.type === 257)
+      .flatMap((a) => issuer(a.data) ?? []);
+    if (rules.length)
+      return { exists: true, takes: rules.includes('letsencrypt.org'), only: [...new Set(rules.filter(Boolean))] };
   }
   return { exists: true, takes: true, only: [] };
 }
@@ -45,5 +56,9 @@ export function issuer(data: string): string | null {
   const raw = /^\\#\s+\d+\s+([0-9a-f\s]+)$/i.exec(data);
   if (!raw) return null;
   const b = (raw[1]!.replace(/\s/g, '').match(/../g) ?? []).map((h) => parseInt(h, 16));
-  return b[1] === 5 && String.fromCharCode(...b.slice(2, 7)) === 'issue' ? String.fromCharCode(...b.slice(7)).split(';')[0]!.trim() : null;
+  return b[1] === 5 && String.fromCharCode(...b.slice(2, 7)) === 'issue'
+    ? String.fromCharCode(...b.slice(7))
+        .split(';')[0]!
+        .trim()
+    : null;
 }

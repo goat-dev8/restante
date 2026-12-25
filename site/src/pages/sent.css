@@ -35,7 +35,9 @@
   height: 196px;
   overflow: hidden;
   padding-bottom: 12px;
-  background: linear-gradient(90deg, rgb(0 0 0 / 0.42), transparent 11% 89%, rgb(0 0 0 / 0.42)), linear-gradient(rgb(0 0 0 / 0.55), transparent 42%), var(--hole);
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / 0.42), transparent 11% 89%, rgb(0 0 0 / 0.42)),
+    linear-gradient(rgb(0 0 0 / 0.55), transparent 42%), var(--hole);
 }
 .cell .small {
   width: min(92%, 262px);

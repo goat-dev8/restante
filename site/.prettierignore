@@ -1,0 +1,7 @@
+dist
+*.local
+public
+scripts
+package-lock.json
+src/deployments.json
+*.local.*

@@ -5,8 +5,7 @@
   /* The faint print inside a security envelope, showing through the paper. */
   background:
     repeating-linear-gradient(58deg, transparent 0 7px, rgb(74 29 80 / 0.022) 7px 8px),
-    repeating-linear-gradient(-58deg, transparent 0 7px, rgb(74 29 80 / 0.022) 7px 8px),
-    var(--tissue);
+    repeating-linear-gradient(-58deg, transparent 0 7px, rgb(74 29 80 / 0.022) 7px 8px), var(--tissue);
 }
 .envelope__in {
   position: relative;
@@ -36,7 +35,9 @@
 .postage button {
   position: relative;
   width: clamp(60px, 5.2vw, 78px);
-  transition: transform 0.18s, opacity 0.18s;
+  transition:
+    transform 0.18s,
+    opacity 0.18s;
 }
 .postage button[aria-checked='true'] {
   opacity: 0.32;
@@ -241,7 +242,9 @@
   translate: -50% 0;
   padding: 13px 30px 15px;
   background: var(--sheet);
-  box-shadow: 0 -1px 0 rgb(36 16 38 / 0.2), 0 -8px 18px -10px rgb(36 16 38 / 0.5);
+  box-shadow:
+    0 -1px 0 rgb(36 16 38 / 0.2),
+    0 -8px 18px -10px rgb(36 16 38 / 0.5);
   text-decoration: none;
   font: 700 20px/1 var(--label);
   transition: padding 0.2s cubic-bezier(0.16, 1, 0.3, 1);
@@ -262,7 +265,9 @@
   border-radius: 50%;
   color: #fff;
   filter: drop-shadow(0 9px 0 #7d1b04) drop-shadow(0 16px 12px rgb(36 16 38 / 0.28));
-  transition: transform 0.12s, filter 0.12s;
+  transition:
+    transform 0.12s,
+    filter 0.12s;
 }
 .press svg {
   position: absolute;
@@ -312,7 +317,9 @@
   height: 28px;
   border: 3px solid #fff;
   border-radius: 3px;
-  background: linear-gradient(33deg, transparent 48%, #fff 49% 55%, transparent 56%) left / 50% 60% no-repeat, linear-gradient(-33deg, transparent 48%, #fff 49% 55%, transparent 56%) right / 50% 60% no-repeat;
+  background:
+    linear-gradient(33deg, transparent 48%, #fff 49% 55%, transparent 56%) left / 50% 60% no-repeat,
+    linear-gradient(-33deg, transparent 48%, #fff 49% 55%, transparent 56%) right / 50% 60% no-repeat;
   animation: hop 0.8s ease-in-out infinite alternate;
 }
 @keyframes turn {

@@ -12,14 +12,40 @@ import { Cash } from './Cash';
 const reminder = (name: string, until: number) => {
   const day = (ms: number) => new Date(ms).toISOString().slice(0, 10).replaceAll('-', '');
   const at = until - 14 * 86_400_000;
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Restante//EN', 'BEGIN:VEVENT', `UID:${name}-${day(until)}@restante`, `DTSTAMP:${day(Date.now())}T000000Z`, `DTSTART;VALUE=DATE:${day(at)}`, `SUMMARY:Show fresh papers for ${name}`, `DESCRIPTION:They run out on ${clock(until)}. ${location.origin}${base}/collect?for=${name}`, 'END:VEVENT', 'END:VCALENDAR'];
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Restante//EN',
+    'BEGIN:VEVENT',
+    `UID:${name}-${day(until)}@restante`,
+    `DTSTAMP:${day(Date.now())}T000000Z`,
+    `DTSTART;VALUE=DATE:${day(at)}`,
+    `SUMMARY:Show fresh papers for ${name}`,
+    `DESCRIPTION:They run out on ${clock(until)}. ${location.origin}${base}/collect?for=${name}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ];
   return `data:text/calendar;charset=utf-8,${encodeURIComponent(lines.join('\r\n'))}`;
 };
 
 type Say = { busy?: string; why?: string; tx?: string; done?: string };
 
 /** What the owner of a website can do with it: it has a Stellar account of its own, and that account can pay. */
-export function SiteAccount({ name, until, box, dollars, letters, onChange }: { name: string; until: number; box: string; dollars: number; letters: Letter[]; onChange: () => void }) {
+export function SiteAccount({
+  name,
+  until,
+  box,
+  dollars,
+  letters,
+  onChange,
+}: {
+  name: string;
+  until: number;
+  box: string;
+  dollars: number;
+  letters: Letter[];
+  onChange: () => void;
+}) {
   const purse = usePurse();
   const [to, setTo] = useState('');
   const [amount, setAmount] = useState('');
@@ -42,9 +68,18 @@ export function SiteAccount({ name, until, box, dollars, letters, onChange }: { 
   const pay = (e: FormEvent) => {
     e.preventDefault();
     void run('pay', `${name} paid ${to.trim()} ${money(Number(amount))}.`, async () => {
-      const [p, s, { check }, sdk] = await Promise.all([import('../lib/post'), import('../lib/stellar'), import('../lib/check'), import('@stellar/stellar-sdk')]);
+      const [p, s, { check }, sdk] = await Promise.all([
+        import('../lib/post'),
+        import('../lib/stellar'),
+        import('../lib/check'),
+        import('@stellar/stellar-sdk'),
+      ]);
       const text = to.trim();
-      const account = [sdk.StrKey.isValidEd25519PublicKey, sdk.StrKey.isValidContract, sdk.StrKey.isValidMed25519PublicKey].some((ok) => ok(text));
+      const account = [
+        sdk.StrKey.isValidEd25519PublicKey,
+        sdk.StrKey.isValidContract,
+        sdk.StrKey.isValidMed25519PublicKey,
+      ].some((ok) => ok(text));
       if (account) return (await p.sendFrom(await purse.open(), name, text, Number(amount))).tx;
       const site = await check(text);
       if (site.no) throw new No(site.no);
@@ -53,16 +88,25 @@ export function SiteAccount({ name, until, box, dollars, letters, onChange }: { 
         throw new No(`${site.careful} Press Pay again if you mean it.`);
       }
       // This is a plain transfer, which cannot come back. So it goes only to a website that somebody runs here.
-      if (!(await p.lookAt(site.name)).keeper) throw new No(`Nobody has shown papers for ${site.shown} here, so this money could not come back. Write it a letter from your own wallet instead.`);
+      if (!(await p.lookAt(site.name)).keeper)
+        throw new No(
+          `Nobody has shown papers for ${site.shown} here, so this money could not come back. Write it a letter from your own wallet instead.`,
+        );
       return (await p.sendFrom(await purse.open(), name, s.boxOf(site.name), Number(amount))).tx;
     });
   };
   const handOn = async (to: string) => {
-    const [p, s, sdk] = await Promise.all([import('../lib/post'), import('../lib/stellar'), import('@stellar/stellar-sdk')]);
-    if (!sdk.StrKey.isValidEd25519PublicKey(to) && !sdk.StrKey.isValidContract(to)) throw new No('That is not a Stellar account. It starts with G or C and has 56 letters.');
+    const [p, s, sdk] = await Promise.all([
+      import('../lib/post'),
+      import('../lib/stellar'),
+      import('@stellar/stellar-sdk'),
+    ]);
+    if (!sdk.StrKey.isValidEd25519PublicKey(to) && !sdk.StrKey.isValidContract(to))
+      throw new No('That is not a Stellar account. It starts with G or C and has 56 letters.');
     // An account that does not exist could never use what it is given.
     if (sdk.StrKey.isValidEd25519PublicKey(to)) await s.at(to);
-    else if (!(await s.exists(to))) throw new No('There is no contract at this address, so nobody could ever use the website again.');
+    else if (!(await s.exists(to)))
+      throw new No('There is no contract at this address, so nobody could ever use the website again.');
     return (await p.moveTo(await purse.open(), name, to)).tx;
   };
   const badge = `<a href="${location.origin}${base}/?to=${name}"><img src="${location.origin}/badge.svg" alt="Send money to ${name}" width="180" height="56"></a>`;
@@ -78,7 +122,9 @@ export function SiteAccount({ name, until, box, dollars, letters, onChange }: { 
       <p>It belongs to the website, and you answer for it. Its address never changes, even if you sell the site.</p>
       {letters.length > 0 && (
         <details>
-          <summary>{letters.length === 1 ? 'One letter came with it' : `${letters.length} letters came with it`}</summary>
+          <summary>
+            {letters.length === 1 ? 'One letter came with it' : `${letters.length} letters came with it`}
+          </summary>
           <ul className="own__letters">
             {letters.map((l) => (
               <li key={l.number}>
@@ -91,19 +137,53 @@ export function SiteAccount({ name, until, box, dollars, letters, onChange }: { 
       <form className="own__pay" onSubmit={pay}>
         <label className="field">
           <span>Pay from it to</span>
-          <input required value={to} onChange={(e) => setTo(e.target.value)} placeholder="another-site.com, or G… C… M…" autoCapitalize="none" spellCheck={false} />
+          <input
+            required
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+            placeholder="another-site.com, or G… C… M…"
+            autoCapitalize="none"
+            spellCheck={false}
+          />
         </label>
         <label className="field">
           <span>Dollars</span>
-          <input required inputMode="decimal" pattern="\d{1,9}(\.\d{1,2})?" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
+          <input
+            required
+            inputMode="decimal"
+            pattern="\d{1,9}(\.\d{1,2})?"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="0.00"
+          />
         </label>
-        <button className="label" type="submit" disabled={!!say.busy || !(Number(amount) > 0) || Number(amount) > dollars}>
+        <button
+          className="label"
+          type="submit"
+          disabled={!!say.busy || !(Number(amount) > 0) || Number(amount) > dollars}
+        >
           {say.busy === 'pay' ? 'Paying' : 'Pay'}
         </button>
       </form>
       <div className="row">
         {dollars > 0 && (
-          <button type="button" className="label is-red" disabled={!!say.busy} onClick={() => void run('empty', 'It is in your wallet.', async () => (await (await import('../lib/post')).sendFrom(await purse.open(), name, (await purse.open()).id, dollars)).tx)}>
+          <button
+            type="button"
+            className="label is-red"
+            disabled={!!say.busy}
+            onClick={() =>
+              void run(
+                'empty',
+                'It is in your wallet.',
+                async () =>
+                  (
+                    await (
+                      await import('../lib/post')
+                    ).sendFrom(await purse.open(), name, (await purse.open()).id, dollars)
+                  ).tx,
+              )
+            }
+          >
             {say.busy === 'empty' ? 'Moving it' : `Move ${money(dollars)} to my wallet`}
           </button>
         )}
@@ -142,14 +222,41 @@ export function SiteAccount({ name, until, box, dollars, letters, onChange }: { 
           <input value={next} onChange={(e) => setNext(e.target.value.trim())} placeholder="G…" spellCheck={false} />
         </label>
         <p>
-          Everything goes with the website: its account, {money(dollars)} in it, and whatever comes later. You cannot take it back.
+          Everything goes with the website: its account, {money(dollars)} in it, and whatever comes later. You cannot
+          take it back.
         </p>
-        {dollars > 0 && <p>To stop using it here, take the money out first. What stays belongs to whoever shows papers next.</p>}
+        {dollars > 0 && (
+          <p>To stop using it here, take the money out first. What stays belongs to whoever shows papers next.</p>
+        )}
         <div className="row">
-          <button type="button" className="label" disabled={!!say.busy || next.length !== 56} onClick={() => (sure === next ? void run('move', `${name} belongs to ${cut(next)} now.`, () => handOn(next)) : setSure(next))}>
-            {say.busy === 'move' ? 'Handing over' : sure === next && next ? `Yes, hand over ${name} and ${money(dollars)}` : 'Hand it to them'}
+          <button
+            type="button"
+            className="label"
+            disabled={!!say.busy || next.length !== 56}
+            onClick={() =>
+              sure === next
+                ? void run('move', `${name} belongs to ${cut(next)} now.`, () => handOn(next))
+                : setSure(next)
+            }
+          >
+            {say.busy === 'move'
+              ? 'Handing over'
+              : sure === next && next
+                ? `Yes, hand over ${name} and ${money(dollars)}`
+                : 'Hand it to them'}
           </button>
-          <button type="button" className="label" disabled={!!say.busy || dollars > 0} onClick={() => void run('release', 'Nobody runs it here now. New money will be held.', async () => (await (await import('../lib/post')).release(await purse.open(), name)).tx)}>
+          <button
+            type="button"
+            className="label"
+            disabled={!!say.busy || dollars > 0}
+            onClick={() =>
+              void run(
+                'release',
+                'Nobody runs it here now. New money will be held.',
+                async () => (await (await import('../lib/post')).release(await purse.open(), name)).tx,
+              )
+            }
+          >
             {say.busy === 'release' ? 'One moment' : 'Stop using it here'}
           </button>
         </div>

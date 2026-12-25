@@ -40,7 +40,12 @@ export default function One() {
   return (
     <main className="one">
       <div className="one__letter">
-        <Small name={name} amount={l?.dollars ? l.amount : 0} note={l?.note ?? ''} mark={seen && !l ? 'Not here' : l?.back ? 'Returned' : l?.theirs ? 'Collected' : ''} />
+        <Small
+          name={name}
+          amount={l?.dollars ? l.amount : 0}
+          note={l?.note ?? ''}
+          mark={seen && !l ? 'Not here' : l?.back ? 'Returned' : l?.theirs ? 'Collected' : ''}
+        />
       </div>
       <div className="one__text">
         {!seen && !why && <h1>Looking for it</h1>}
@@ -48,15 +53,28 @@ export default function One() {
         {seen && !l && (
           <>
             <h1>{asleep ? 'Nothing is here now' : 'There is no such letter'}</h1>
-            <p>{asleep ? 'Either nobody has written to this website yet, or its account has not been touched for months. Then the network has put it away, and what is in it is safe.' : 'Nothing with this number was ever posted here. Look at the link again.'}</p>
+            <p>
+              {asleep
+                ? 'Either nobody has written to this website yet, or its account has not been touched for months. Then the network has put it away, and what is in it is safe.'
+                : 'Nothing with this number was ever posted here. Look at the link again.'}
+            </p>
           </>
         )}
         {l && (
           <>
             <h1>
-              {l.back ? 'The sender has taken this back' : l.dollars ? `${money(l.amount)} for whoever runs ${name}` : `A letter for whoever runs ${name}`}
+              {l.back
+                ? 'The sender has taken this back'
+                : l.dollars
+                  ? `${money(l.amount)} for whoever runs ${name}`
+                  : `A letter for whoever runs ${name}`}
             </h1>
-            {!l.dollars && <p className="no">There are no dollars in it, but some other token. Anybody can make one and give it any name, so it may be worth nothing.</p>}
+            {!l.dollars && (
+              <p className="no">
+                There are no dollars in it, but some other token. Anybody can make one and give it any name, so it may
+                be worth nothing.
+              </p>
+            )}
             <dl className="facts">
               {l.note && (
                 <div>
@@ -76,14 +94,25 @@ export default function One() {
                 <dt>Posted</dt>
                 <dd>{clock(l.at)}</dd>
               </div>
-              {!l.back && <div>
-                <dt>{l.theirs ? 'Now' : 'Stays until'}</dt>
-                <dd>{l.theirs ? 'the owner of the website has collected it' : l.firm > Date.now() ? `at least ${clock(l.firm)}. The sender cannot recall it before` : 'you collect it, or the sender recalls it'}</dd>
-              </div>}
+              {!l.back && (
+                <div>
+                  <dt>{l.theirs ? 'Now' : 'Stays until'}</dt>
+                  <dd>
+                    {l.theirs
+                      ? 'the owner of the website has collected it'
+                      : l.firm > Date.now()
+                        ? `at least ${clock(l.firm)}. The sender cannot recall it before`
+                        : 'you collect it, or the sender recalls it'}
+                  </dd>
+                </div>
+              )}
               {age && (
                 <div>
                   <dt>{age.name}</dt>
-                  <dd>registered {age.since.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</dd>
+                  <dd>
+                    registered{' '}
+                    {age.since.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
+                  </dd>
                 </div>
               )}
             </dl>
@@ -94,12 +123,18 @@ export default function One() {
             )}
             <details>
               <summary>Is this a trick?</summary>
-              <p>It is fair to ask. The money is in the Stellar account of {name}, and you can see it there without us.</p>
+              <p>
+                It is fair to ask. The money is in the Stellar account of {name}, and you can see it there without us.
+              </p>
               <ul>
                 <li>You will not be asked for a password, a card or a fee.</li>
-                <li>You prove that you run the site by putting one small file on it, or one line in its name records. You can delete it after.</li>
                 <li>
-                  You do not have to follow a link. Open <b>{location.host}</b> yourself, choose Collect, and type {name}.
+                  You prove that you run the site by putting one small file on it, or one line in its name records. You
+                  can delete it after.
+                </li>
+                <li>
+                  You do not have to follow a link. Open <b>{location.host}</b> yourself, choose Collect, and type{' '}
+                  {name}.
                 </li>
                 <li>
                   Or look at{' '}
