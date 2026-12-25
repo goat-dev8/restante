@@ -264,7 +264,7 @@ const keeper = (await counter.resolve({ name: 'example.com' })).result; // who r
 ## Inside
 
 ```mermaid
-%%{init: {'theme':'base','themeVariables':{'background':'#e9ece8','primaryColor':'#fbfcfa','primaryTextColor':'#241026','primaryBorderColor':'#4a1d50','lineColor':'#a92708','clusterBkg':'#e9ece8','clusterBorder':'#8b7a8d','titleColor':'#241026','edgeLabelBackground':'#e9ece8'}}}%%
+%%{init: {'theme':'base','themeVariables':{'background':'#e9ece8','primaryColor':'#fbfcfa','primaryTextColor':'#241026','primaryBorderColor':'#4a1d50','lineColor':'#e2401b','clusterBkg':'#e9ece8','clusterBorder':'#8b7a8d','titleColor':'#241026','edgeLabelBackground':'#e9ece8'}}}%%
 flowchart LR
     subgraph people["People"]
         S["Sender"]
