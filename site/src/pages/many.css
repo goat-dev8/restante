@@ -83,3 +83,6 @@
     font-size: 16px;
   }
 }
+.ledger .is-done td {
+  color: var(--moss);
+}

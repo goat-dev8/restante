@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { forget, keep, posted, type Posted } from '../src/lib/drawer';
 import { notice } from '../src/lib/notice';
-import { homeOf, readAmount, readTable, share } from '../src/lib/round';
+import { alreadyOut, homeOf, readAmount, readTable, share } from '../src/lib/round';
 
 const shelf = new Map<string, string>();
 vi.stubGlobal('localStorage', {
@@ -60,6 +60,16 @@ describe('a table of websites', () => {
       expect(readAmount(s), s).toBe(n);
     for (const s of ['1.500', '0x10', '1e3', '-3', '', '1,2,3', '5.555']) expect(readAmount(s), s).toBe(null);
   });
+  it('does not take the front of a large amount for the whole', () => {
+    const r = readTable('example.com, 1,500, Rent\nexample.org, 5, Hosting');
+    expect(r.rows.map((x) => x.name)).toEqual(['example.org']);
+    expect(r.left[0]!.why).toContain('without a comma');
+  });
+  it('gives nothing to those for whom no cent is left', () => {
+    const many = new Map(Array.from({ length: 150 }, (_, i) => [`s${i}.example`, ['x']]));
+    const rows = share(1, many);
+    expect([rows.length, Math.min(...rows.map((r) => r.amount))]).toEqual([100, 0.01]);
+  });
   it('shares a sum to the cent', () => {
     const rows = share(
       10,
@@ -74,6 +84,41 @@ describe('a table of websites', () => {
   });
 });
 
+describe('a list that stopped in the middle', () => {
+  const row = (name: string, amount = 5, note = '') => ({ name, amount, note });
+  const sent = (name: string, amount = 5, note = '', tx = 'aa'): Posted => ({
+    ...row(name, amount, note),
+    at: 1,
+    tx,
+    number: '1',
+  });
+  const out = (rows: ReturnType<typeof row>[], l: Posted[]) => alreadyOut(rows, l).map((p) => !!p);
+  it('knows its lines again when others were changed, added or moved', () => {
+    const l = [sent('a.example'), sent('b.example')];
+    expect(out([row('new.example'), row('b.example'), row('c.example', 5, 'corrected'), row('a.example')], l)).toEqual([
+      false,
+      true,
+      false,
+      true,
+    ]);
+  });
+  it('knows a line whose amount or note was corrected afterwards, but not one that is another invoice', () => {
+    const l = [sent('a.example', 5, 'Invoice 7')];
+    expect(out([row('a.example', 6, 'Invoice 7')], l)).toEqual([true]);
+    expect(out([row('a.example', 5, 'Invoice 8')], l)).toEqual([true]);
+    expect(out([row('a.example', 9, 'Invoice 8')], l)).toEqual([false]);
+  });
+  it('lets one letter answer for one line', () => {
+    const twice = [row('a.example', 5, 'x'), row('a.example', 5, 'x')];
+    expect(out(twice, [sent('a.example', 5, 'x')])).toEqual([true, false]);
+    // The exact twin is taken first, wherever it stands.
+    expect(out([row('a.example', 5, 'y'), row('a.example', 5, 'x')], [sent('a.example', 5, 'x')])).toEqual([
+      false,
+      true,
+    ]);
+  });
+});
+
 describe('the people behind a package', () => {
   it('are found on their own website first, and else at the account where the code is', () => {
     expect(homeOf({ homepage: 'https://axios-http.com' })).toBe('axios-http.com');
@@ -85,6 +130,19 @@ describe('the people behind a package', () => {
     ).toBe('npm.github.io');
     expect(homeOf({ repository: 'github:Someone/thing' })).toBe('someone.github.io');
     expect(homeOf({ repository: { url: 'git@github.com:some-one/thing.git' } })).toBe('some-one.github.io');
+  });
+  it('are never strangers who only have a similar address', () => {
+    for (const url of [
+      'https://gitlab.com/github/foo/bar.git',
+      'https://mygithub.com/acme/thing',
+      'https://github.com.evil.example/acme/thing',
+      'https://github.com/sponsors/ann',
+      'https://github.com/orgs/acme/projects',
+    ])
+      expect(homeOf({ repository: { url } }), url).toBe('');
+    expect(homeOf({ repository: 'acme/thing' })).toBe('acme.github.io');
+    expect(homeOf({ repository: { url: 'ssh://git@github.com/acme/thing.git' } })).toBe('acme.github.io');
+    expect(homeOf({ repository: { url: 'git://github.com/acme/thing.git' } })).toBe('acme.github.io');
   });
   it('are nobody when the package does not say', () => {
     expect(homeOf({})).toBe('');

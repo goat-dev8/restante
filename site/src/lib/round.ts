@@ -1,3 +1,4 @@
+import type { Posted } from './drawer';
 import { asAddress } from './names';
 
 export type Row = { name: string; amount: number; note: string };
@@ -41,6 +42,9 @@ export function readTable(text: string): Round {
     // The first line of a table is often its headings.
     if (!name && i === 0 && !/\d/.test(much) && lines.length > 1 && !site.includes('.')) continue;
     if (!name) r.left.push({ what: line.trim().slice(0, 60), why: 'no web address in it' });
+    // `1,500` without quotes falls apart into two cells, and nobody meant one dollar.
+    else if (mark === ',' && /^\$?\d{1,3}$/.test(much) && /^\d{3}(\.\d+)?$/.test(rest[0] ?? ''))
+      r.left.push({ what: `${name} ${much},${rest[0]}`, why: 'write a large amount without a comma, or in quotes' });
     else if (amount === null)
       r.left.push({ what: `${name} ${much}`.trim(), why: 'the amount can be read in two ways, or not at all' });
     else if (!(amount > 0) || amount > 99_999.99)
@@ -62,9 +66,29 @@ type Entry = { homepage?: string; repository?: string | { url?: string } };
 export function homeOf(p: Entry): string {
   const own = asAddress(p.homepage ?? '');
   if (own && !NOT_THEIRS.test(own)) return own;
-  const code = `${typeof p.repository === 'string' ? p.repository : (p.repository?.url ?? '')} ${p.homepage ?? ''}`;
-  const account = /github(?:\.com)?[/:]([a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?)\//i.exec(code)?.[1];
-  return account ? `${account.toLowerCase()}.github.io` : '';
+  // `someone/thing` is how a package.json shortens the address of code on GitHub.
+  const code =
+    typeof p.repository === 'string'
+      ? p.repository.replace(/^([\w-]+\/[\w.-]+)$/, 'https://github.com/$1')
+      : p.repository?.url;
+  const account = accountOf(code) || accountOf(p.homepage);
+  return account && `${account}.github.io`;
+}
+
+/** Pages of GitHub that stand where an account could stand. */
+const NOBODY =
+  /^(about|apps|collections|contact|customer-stories|enterprise|explore|features|login|marketplace|orgs|pricing|readme|search|security|settings|site|sponsors|topics|trending|users)$/;
+/** Whose the code is, in all the ways in which a package may write that. Only what is certainly on GitHub counts. */
+function accountOf(place = ''): string {
+  const url = place
+    .trim()
+    .replace(/^git\+/, '')
+    .replace(/^github:/, 'https://github.com/')
+    .replace(/^git@github\.com:/, 'https://github.com/');
+  const at = URL.canParse(url) ? new URL(url) : null;
+  if (!at || !/^(www\.)?github\.com$/i.test(at.hostname)) return '';
+  const account = at.pathname.split('/')[1]!.toLowerCase();
+  return /^[a-z0-9]([a-z0-9-]{0,37}[a-z0-9])?$/.test(account) && !NOBODY.test(account) ? account : '';
 }
 
 /** Finds the websites behind the packages that a project is built on. Several packages may come from one site. */
@@ -92,11 +116,11 @@ export async function readPackages(text: string): Promise<{ sites: Map<string, s
   return { sites: new Map([...sites].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))), left };
 }
 
-/** Splits a sum over the sites to the cent, so that nothing is lost in rounding. */
+/** Splits a sum over the sites to the cent, so that nothing is lost in rounding. Who gets no cent is not in the list. */
 export function share(total: number, sites: Map<string, string[]>): Row[] {
   const cents = Math.round(total * 100);
   const n = sites.size;
-  return [...sites].map(([name, packages], i) => ({
+  return [...sites].slice(0, cents).map(([name, packages], i) => ({
     name,
     amount: (Math.floor(cents / n) + (i < cents % n ? 1 : 0)) / 100,
     note: `Thank you for ${packages.slice(0, 3).join(', ')}${packages.length > 3 ? ` and ${packages.length - 3} more` : ''}`.slice(
@@ -104,4 +128,24 @@ export function share(total: number, sites: Map<string, string[]>): Row[] {
       80,
     ),
   }));
+}
+
+/**
+ * Which lines of a list have gone out already. A letter answers for one line: first for the one that says exactly the
+ * same, and then for one to the same website whose amount or note was corrected since. So a list that stopped in the
+ * middle can be repaired and sent again, and nobody is paid twice.
+ */
+export function alreadyOut(rows: Row[], sent: Posted[]): (Posted | undefined)[] {
+  const rest = [...sent];
+  const out: (Posted | undefined)[] = rows.map(() => undefined);
+  const alike: ((r: Row, p: Posted) => boolean)[] = [
+    (r, p) => p.amount === r.amount && p.note === r.note,
+    (r, p) => p.amount === r.amount || p.note === r.note,
+  ];
+  for (const same of alike)
+    for (const [i, r] of rows.entries()) {
+      const k = out[i] ? -1 : rest.findIndex((p) => p.name === r.name && same(r, p));
+      if (k >= 0) out[i] = rest.splice(k, 1)[0];
+    }
+  return out;
 }

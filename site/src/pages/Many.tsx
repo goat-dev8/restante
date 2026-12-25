@@ -3,10 +3,10 @@ import { Link } from 'react-router-dom';
 
 import { look } from '../lib/check';
 import type { Known } from '../lib/dns';
-import { forget, keep, type Posted } from '../lib/drawer';
+import { forget, keep, posted as allPosted, type Posted } from '../lib/drawer';
 import { mistakenFor } from '../lib/names';
-import { readPackages, readTable, type Round, type Row, share } from '../lib/round';
-import { base, live, money, seeTx } from '../lib/world';
+import { alreadyOut, readPackages, readTable, type Round, type Row, share } from '../lib/round';
+import { base, clock, live, money, seeTx } from '../lib/world';
 import { Unsure, inWords } from '../lib/words';
 import { CopyButton } from '../paper/copy';
 import { usePurse } from '../purse';
@@ -16,6 +16,7 @@ import './many.css';
 
 /** So many letters fit into one signature. A longer round is cut into several. */
 const BAG = 20;
+const DAY = 86_400_000;
 const letters = (n: number) => (n === 1 ? 'one letter' : `${n} letters`);
 const EXAMPLE =
   'website, amount, note\nexample.com, 2.50, Invoice 77\nexample.org, 1, Hosting in December\nexample.net, 0.75, Thank you';
@@ -40,23 +41,26 @@ export default function Many() {
   const [looks, setLooks] = useState<Record<string, Look>>({});
   const [now, setNow] = useState<Now>({ at: 'write' });
   const [wallets, setWallets] = useState(false);
-  /** Lines of this list that are posted already, or may be. They never go out a second time. */
-  const [gone, setGone] = useState<number[]>([]);
+  /** What went out since then counts for this list. Lines that are posted already never go out a second time. */
+  const [since, setSince] = useState(() => Date.now() - DAY);
   useEffect(() => {
     document.title = 'Many at once | Restante';
   }, []);
 
-  const round = useMemo<Round>(
-    () =>
-      packages
-        ? {
-            rows: Number(total) > 0 && packages.sites.size ? share(Number(total), packages.sites) : [],
-            left: packages.left,
-          }
-        : readTable(text),
-    [packages, total, text],
+  const round = useMemo<Round>(() => {
+    if (!packages) return readTable(text);
+    const rows = Number(total) > 0 ? share(Number(total), packages.sites) : [];
+    const none = [...packages.sites.keys()].slice(rows.length);
+    return {
+      rows,
+      left: [...packages.left, ...(rows.length ? none : []).map((what) => ({ what, why: 'less than a cent is left' }))],
+    };
+  }, [packages, total, text]);
+  // Asked of the list of everything that was ever posted here, so that neither a reload nor a corrected line forgets it.
+  const gone = alreadyOut(
+    round.rows,
+    allPosted().filter((p) => p.at > since && !p.lost && !p.back),
   );
-  useEffect(() => setGone([]), [round]);
   const names = round.rows.map((r) => r.name).join(' ');
   useEffect(() => {
     let left = false;
@@ -92,12 +96,27 @@ export default function Many() {
     if (!k.exists) return 'no such website';
     return !k.takes && !looks[r.name]?.claimed ? 'its owner could not collect' : '';
   };
-  const good = round.rows.map((r, i) => ({ ...r, i })).filter((r) => !gone.includes(r.i) && !bad(r));
+  const good = round.rows.map((r, i) => ({ ...r, i })).filter((r) => !gone[r.i] && !bad(r));
   const sum = Math.round(good.reduce((n, r) => n + r.amount * 100, 0)) / 100;
   const waiting = round.rows.some((r) => !looks[r.name]);
+  /** While it goes out, the list stays as it is. */
+  const busyNow = now.at === 'post';
+  const out = gone.filter((p) => p !== undefined);
+  const again = async () => {
+    // What nobody knows yet has to be known first, or it could be paid twice after all.
+    await (await import('../lib/mine')).clearUp();
+    if (allPosted().some((p) => p.open && p.at > since && out.some((o) => o.tx === p.tx)))
+      return setNow({
+        at: 'failed',
+        why: 'The network has not said yet whether all of it arrived. Try again in a minute.',
+        posted: [],
+      });
+    setNow({ at: 'write' });
+    setSince(Date.now());
+  };
 
   const take = async (f?: File) => {
-    if (!f) return;
+    if (!f || busyNow) return;
     const t = await f.text();
     setNow({ at: 'write' });
     if (!f.name.endsWith('.json')) {
@@ -124,7 +143,6 @@ export default function Many() {
       const { postMany } = await import('../lib/post');
       for (let i = 0; i < all.length; i += BAG) {
         bag = all.slice(i, i + BAG);
-        const lines = bag.map((l) => l.i);
         const written = (tx: string): Posted[] =>
           bag.map((l, k) => ({
             name: l.name,
@@ -147,10 +165,8 @@ export default function Many() {
             posted.push(sent);
             keep(sent);
           }
-          setGone((g) => [...g, ...lines]);
         } catch (e) {
-          if (e instanceof Unsure) setGone((g) => [...g, ...lines]);
-          else open.forEach(forget);
+          if (!(e instanceof Unsure)) open.forEach(forget);
           throw e;
         }
         setNow({ at: 'post', done: posted.length, of: all.length });
@@ -204,11 +220,16 @@ export default function Many() {
         onDrop={(e) => (e.preventDefault(), void take(e.dataTransfer.files[0]))}
       >
         <div className="row">
-          <button type="button" className="label is-red" onClick={() => input.current?.click()} disabled={!!busy}>
+          <button
+            type="button"
+            className="label is-red"
+            onClick={() => input.current?.click()}
+            disabled={!!busy || busyNow}
+          >
             {busy || 'Choose a file'}
           </button>
           {!packages && (
-            <button type="button" className="label" onClick={() => setText(EXAMPLE)}>
+            <button type="button" className="label" disabled={busyNow} onClick={() => setText(EXAMPLE)}>
               Fill in an example
             </button>
           )}
@@ -229,11 +250,12 @@ export default function Many() {
               <span>Dollars to share between them</span>
               <input
                 inputMode="decimal"
+                readOnly={busyNow}
                 value={total}
                 onChange={(e) => setTotal(e.target.value.replace(/[^\d.]/g, ''))}
               />
             </label>
-            <button type="button" className="quiet" onClick={() => setPackages(null)}>
+            <button type="button" className="quiet" disabled={busyNow} onClick={() => setPackages(null)}>
               Use a table instead
             </button>
           </div>
@@ -242,6 +264,7 @@ export default function Many() {
             <span>or write it here</span>
             <textarea
               rows={6}
+              readOnly={busyNow}
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder={EXAMPLE}
@@ -270,11 +293,14 @@ export default function Many() {
             </thead>
             <tbody>
               {round.rows.map((r, i) => (
-                <tr key={`${r.name}${i}`} className={gone.includes(i) || bad(r) ? 'is-out' : ''}>
+                <tr key={`${r.name}${i}`} className={gone[i] ? 'is-done' : bad(r) ? 'is-out' : ''}>
                   <td>{r.name}</td>
                   <td>{r.note}</td>
                   <td>
-                    {(gone.includes(i) && 'posted') ||
+                    {(gone[i] &&
+                      (gone[i].open
+                        ? `sent on ${clock(gone[i].at)}, and nobody knows yet whether it arrived`
+                        : `posted ${gone[i].amount === r.amount ? '' : `with ${money(gone[i].amount)} `}on ${clock(gone[i].at)}`)) ||
                       bad(r) ||
                       (looks[r.name]
                         ? looks[r.name]!.claimed
@@ -307,6 +333,15 @@ export default function Many() {
                 ? 'Looking at the websites'
                 : `Post ${letters(good.length)}`}
           </button>
+          {out.length > 0 && !busyNow && (
+            <p>
+              {out.length === 1 ? 'One line went' : `${out.length} lines went`} out in the last day and will not be paid
+              again.{' '}
+              <button type="button" className="quiet" onClick={() => void again()}>
+                Pay them once more
+              </button>
+            </p>
+          )}
         </>
       )}
       {round.left.length > 0 && (
