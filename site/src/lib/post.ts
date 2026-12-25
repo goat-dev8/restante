@@ -1,8 +1,6 @@
-import type { Memo } from '@stellar/stellar-sdk';
-
 import { fromUnits, toUnits } from './purse';
 import type { Signer } from './signer';
-import { act, actAndTell, actWith, ask, boxOf, exists, numberOf, val } from './stellar';
+import { act, actAndTell, ask, boxOf, exists, numberOf, val } from './stellar';
 import { world } from './world';
 
 /** What the counter knows about a website that was claimed at least once. */
@@ -102,4 +100,4 @@ export const object = (who: Signer, name: string) => act<null>(who, world.counte
 export const settle = (who: Signer, name: string) => act<null>(who, world.counter, 'settle', val.text(name));
 
 /** Pays from the account of a website, in a way that every wallet can sign. */
-export const sendFrom = (who: Signer, name: string, to: string, amount: number, memo?: Memo) => actWith<null>(memo, who, boxOf(name), 'send', val.who(world.dollar), val.who(to), val.amount(toUnits(amount)));
+export const sendFrom = (who: Signer, name: string, to: string, amount: number) => act<null>(who, boxOf(name), 'send', val.who(world.dollar), val.who(to), val.amount(toUnits(amount)));

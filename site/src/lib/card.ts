@@ -2,7 +2,7 @@ import { Address, authorizeEntry, hash, Keypair, Operation, rpc, type Transactio
 
 import { fromUnits, toUnits } from './purse';
 import type { Signer } from './signer';
-import { act, ask, boxOf, inTurn, No, refusalOf, server, submit, val } from './stellar';
+import { act, ask, boxOf, inTurn, No, prepare, rehearse, refusalOf, server, submit, val } from './stellar';
 import { shelf, world } from './world';
 
 /** `every` in seconds. `proved`: pay only while it is certain who runs the website. */
@@ -41,7 +41,7 @@ async function make(owner: Signer, rules: Rule[]): Promise<Card> {
     constructorArgs: [val.who(world.counter), val.who(owner.id), val.who(world.dollar), val.bytes(holder.rawPublicKey()), val.list(rules.map(rule))],
   });
   const t = new TransactionBuilder(await server.getAccount(owner.id), { fee: '2000000', networkPassphrase: world.network }).addOperation(op).setTimeout(90).build();
-  const { value } = await submit<string>(owner, (await server.prepareTransaction(t)) as Transaction);
+  const { value } = await submit<string>(owner, await prepare(t));
   const card = { id: value, key: holder.secret(), at: Date.now() };
   localStorage.setItem(SHELF, JSON.stringify([card, ...cards()].slice(0, 20)));
   return card;
@@ -71,8 +71,7 @@ async function use(payer: Signer, card: Card, site: string, amount: number): Pro
       .addOperation(Operation.invokeContractFunction({ contract: world.dollar, function: 'transfer', args, auth }))
       .setTimeout(90)
       .build();
-  const first = await server.simulateTransaction(await build());
-  if (rpc.Api.isSimulationError(first)) throw new Error(first.error);
+  const first = await rehearse(await build());
   const until = first.latestLedger + 60;
   const auth = await Promise.all(first.result!.auth.map((entry) => authorizeEntry(entry, async (p) => ({ signatureScVal: val.bytes(holder.sign(hash(p.toXDR()))) }) as never, until, world.network)));
   const signed = await build(auth);

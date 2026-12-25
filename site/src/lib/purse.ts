@@ -42,6 +42,13 @@ export async function dollarsIn(id: string): Promise<number | null> {
   return line ? Number(line.balance) : null;
 }
 
+/** Makes an account able to hold dollars. On Stellar every account says for itself which money it takes. */
+export async function trust(who: Signer): Promise<void> {
+  const a = await read(who.id);
+  if (!a) throw new No('This account does not exist on the network yet. Send it a few XLM first.');
+  await submit(who, new TransactionBuilder(new Account(who.id, a.sequence), { fee: '20000', networkPassphrase: world.network }).addOperation(Operation.changeTrust({ asset: dollar })).setTimeout(90).build());
+}
+
 /** Opens a wallet, or finds the one from last time, and sees to it that there are test dollars in it. */
 export const openPurse = (): Promise<Signer> => (globalThis.navigator?.locks ? navigator.locks.request(SHELF, () => fill()).then((s) => s) : fill());
 

@@ -1,4 +1,4 @@
-import { Account, Address, authorizeEntry, buildWithDelegatesEntry, Memo, MuxedAccount, scValToNative, StrKey, xdr } from '@stellar/stellar-sdk';
+import { Account, Address, authorizeEntry, buildWithDelegatesEntry, MuxedAccount, scValToNative, StrKey, xdr } from '@stellar/stellar-sdk';
 
 import { sendFrom } from './post';
 import type { Signer } from './signer';
@@ -70,8 +70,9 @@ export async function cashState(a: Anchor, token: string, id: string): Promise<C
 /** Pays the desk from the account of a website, marked the way the desk has asked for. */
 export async function payDesk(keeper: Signer, name: string, s: CashState): Promise<string> {
   if (!StrKey.isValidEd25519PublicKey(s.to) || !(s.amount > 0)) throw new No('The cash desk did not say clearly where the money should go.');
-  // A number becomes part of the address. Anything else travels with the transaction.
-  const to = s.memoType === 'id' ? new MuxedAccount(new Account(s.to, '0'), s.memo).accountId() : s.to;
-  const memo = !s.memo || s.memoType === 'id' ? undefined : s.memoType === 'hash' ? Memo.hash(Uint8Array.from(atob(s.memo), (c) => c.charCodeAt(0)) as never) : Memo.text(s.memo);
-  return (await sendFrom(keeper, name, to, s.amount, memo)).tx;
+  // A contract cannot put a memo on a transaction. A number can be part of the address in its place (CAP-67), and that is
+  // how a desk tells the payments of contracts apart.
+  if (s.memo && !/^\d{1,20}$/.test(s.memo)) throw new No('This cash desk marks payments in a way that the account of a website cannot. Nothing has moved.');
+  const to = s.memo ? new MuxedAccount(new Account(s.to, '0'), s.memo).accountId() : s.to;
+  return (await sendFrom(keeper, name, to, s.amount)).tx;
 }

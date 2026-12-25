@@ -30,6 +30,17 @@ export function Wallets({ onClose }: { onClose: () => void }) {
       setBusy(null);
     }
   };
+  const able = async () => {
+    setBusy(purse.kind);
+    setWhy('');
+    try {
+      await (await import('../lib/purse')).trust(await purse.open());
+      purse.look();
+    } catch (e) {
+      setWhy((await import('../lib/stellar')).inWords(e));
+    }
+    setBusy(null);
+  };
   return (
     <Slip title="Pay from" onClose={onClose}>
       {purse.id && (
@@ -40,8 +51,13 @@ export function Wallets({ onClose }: { onClose: () => void }) {
           </a>
           , {NAMES[purse.kind!][0]}
           {purse.dollars !== null && `, ${money(purse.dollars)}`}
-          {purse.dollars === null && '. It cannot hold USDC yet: add a trustline for it in your wallet'}
+          {purse.dollars === null && '. It cannot hold USDC yet'}
         </p>
+      )}
+      {purse.id && purse.dollars === null && purse.kind !== 'test' && (
+        <button type="button" className="label is-red" disabled={!!busy} onClick={() => void able()}>
+          {busy ? 'Waiting for your wallet' : 'Let it hold USDC'}
+        </button>
       )}
       <ul className="wallets">
         {(['freighter', 'albedo', 'test'] as Kind[])

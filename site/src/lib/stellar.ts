@@ -1,4 +1,4 @@
-import { Account, Address, hash, humanizeEvents, type Memo, nativeToScVal, Operation, rpc, scValToNative, StrKey, type Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import { Account, Address, hash, humanizeEvents, nativeToScVal, Operation, rpc, scValToNative, StrKey, type Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 
 import type { Signer } from './signer';
 import { live, world } from './world';
@@ -71,27 +71,35 @@ export class No extends Error {
   }
 }
 
-export const codeOf = (e: unknown) => (e instanceof No ? e.code : Number(/Error\(Contract, #(\d+)\)/.exec(String((e as Error)?.message ?? e))?.[1] ?? 0));
-
-/** The network reports a refusal with the contract that refused, and that need not be the one that was asked. */
-function deskOf(text: string): Desk | null {
-  const at = /contract:(C[A-Z2-7]{55})[^\n]*?(?:failing with contract error|error, Error\(Contract)/.exec(text)?.[1];
-  const known: [string, Desk][] = [
-    [world.dollar, 'dollar'],
-    [world.counter, 'counter'],
-    [world.clerk, 'clerk'],
-    [world.invoice, 'invoice'],
-  ];
-  return known.find(([id]) => id === at)?.[1] ?? null;
+/** A contract said no. `at` is the one that did, which need not be the one that was asked. */
+export class Refused extends Error {
+  constructor(
+    message: string,
+    readonly code: number,
+    readonly at: string,
+  ) {
+    super(message);
+  }
 }
+export const codeOf = (e: unknown) => (e instanceof No || e instanceof Refused ? e.code : 0);
+
+const DESKS: [string, Desk][] = [
+  [world.dollar, 'dollar'],
+  [world.counter, 'counter'],
+  [world.clerk, 'clerk'],
+  [world.invoice, 'invoice'],
+];
 
 /** `desk` is the contract that was asked, for reports that do not name one. */
 export function inWords(e: unknown, desk: Desk = 'counter'): string {
   if (e instanceof No || e instanceof Unsure) return e.message;
   const text = String((e as Error)?.message ?? e);
   if (/balance is not sufficient|resulting balance/i.test(text)) return 'There is not enough money in this wallet.';
-  const reason = REASONS[deskOf(text) ?? desk][codeOf(e)];
+  const own = e instanceof Refused ? DESKS.find(([id]) => id === e.at)?.[1] : undefined;
+  const reason = REASONS[own ?? desk][codeOf(e)];
   if (reason) return reason;
+  if (/Error\(Auth/.test(text)) return 'This wallet is not allowed to do that. Nothing has moved.';
+  if (e instanceof Refused) return 'The network refused this. Nothing has moved.';
   if (/fetch|network|timed? ?out|429|50\d/i.test(text)) return 'The Stellar test network did not answer. Nothing has moved. Please try again.';
   return 'The network refused this. Nothing has moved.';
 }
@@ -113,26 +121,34 @@ export const val = {
   form: (o: Record<string, xdr.ScVal>) => xdr.ScVal.scvMap(Object.keys(o).sort().map((k) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: o[k]! }))),
 };
 
-const call = (from: Account, contract: string, fn: string, args: xdr.ScVal[], memo?: Memo) =>
-  new TransactionBuilder(from, { fee: '2000000', networkPassphrase: world.network, memo }).addOperation(Operation.invokeContractFunction({ contract, function: fn, args })).setTimeout(90).build();
+const call = (from: Account, contract: string, fn: string, args: xdr.ScVal[]) =>
+  new TransactionBuilder(from, { fee: '2000000', networkPassphrase: world.network }).addOperation(Operation.invokeContractFunction({ contract, function: fn, args })).setTimeout(90).build();
+
+/** Every refusal in the events of a trial run, in the order in which it happened. */
+const refusals = (r: rpc.Api.SimulateTransactionErrorResponse) =>
+  humanizeEvents(r.events).flatMap((e) => {
+    const code = /"type":"contract","code":(\d+)/.exec(JSON.stringify(e.topics))?.[1];
+    return code ? [{ at: e.contractId ?? '', code: Number(code) }] : [];
+  });
 
 /**
  * The number with which this contract refused. When an account says no to a signature, the network only answers that
  * something was not approved. Who refused and why stands in the events that come with the answer.
  */
-export function refusalOf(contract: string, r: rpc.Api.SimulateTransactionErrorResponse): number {
-  for (const e of humanizeEvents(r.events)) {
-    const code = /"type":"contract","code":(\d+)/.exec(JSON.stringify(e.topics));
-    if (e.contractId === contract && code) return Number(code[1]);
-  }
-  return 0;
+export const refusalOf = (contract: string, r: rpc.Api.SimulateTransactionErrorResponse) => refusals(r).find((e) => e.at === contract)?.code ?? 0;
+
+/** Runs a transaction on the network without sending it. Throws `Refused` with the contract that said no. */
+export async function rehearse(t: Transaction): Promise<rpc.Api.SimulateTransactionSuccessResponse> {
+  const r = await server.simulateTransaction(t);
+  if (!rpc.Api.isSimulationError(r)) return r;
+  const code = Number(/Error\(Contract, #(\d+)\)/.exec(r.error)?.[1] ?? 0);
+  throw new Refused(r.error, code, refusals(r).find((e) => e.code === code)?.at ?? '');
 }
+export const prepare = async (t: Transaction) => rpc.assembleTransaction(t, await rehearse(t)).build() as Transaction;
 
 /** Asks a contract. Nothing is sent, so it needs no wallet and costs nothing. */
 export async function ask<T>(contract: string, fn: string, ...args: xdr.ScVal[]): Promise<T> {
-  const r = await server.simulateTransaction(call(new Account(NOBODY, '0'), contract, fn, args));
-  if (rpc.Api.isSimulationError(r)) throw new Error(r.error);
-  return scValToNative(r.result!.retval) as T;
+  return scValToNative((await rehearse(call(new Account(NOBODY, '0'), contract, fn, args))).result!.retval) as T;
 }
 
 /** Whether a contract has been put at this address already. */
@@ -158,14 +174,9 @@ export async function act<T>(who: Signer, contract: string, fn: string, ...args:
   return actAndTell<T>(who, undefined, contract, fn, ...args);
 }
 
-/** The same, with a memo on the transaction, for those who tell payments apart by it. */
-export async function actWith<T>(memo: Memo | undefined, who: Signer, contract: string, fn: string, ...args: xdr.ScVal[]): Promise<{ tx: string; value: T }> {
-  return inTurn(who, async () => submit<T>(who, (await server.prepareTransaction(call(await server.getAccount(who.id), contract, fn, args, memo))) as Transaction));
-}
-
 /** The same. `told` hears the number of the transaction before it is sent, so that it can be found again whatever happens. */
 export async function actAndTell<T>(who: Signer, told: ((tx: string) => void) | undefined, contract: string, fn: string, ...args: xdr.ScVal[]): Promise<{ tx: string; value: T }> {
-  return inTurn(who, async () => submit<T>(who, (await server.prepareTransaction(call(await server.getAccount(who.id), contract, fn, args))) as Transaction, told));
+  return inTurn(who, async () => submit<T>(who, await prepare(call(await server.getAccount(who.id), contract, fn, args)), told));
 }
 
 /**

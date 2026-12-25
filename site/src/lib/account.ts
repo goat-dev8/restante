@@ -1,7 +1,7 @@
-import { authorizeEntry, buildWithDelegatesEntry, Operation, rpc, type Transaction, TransactionBuilder, type xdr } from '@stellar/stellar-sdk';
+import { authorizeEntry, buildWithDelegatesEntry, Operation, TransactionBuilder, type xdr } from '@stellar/stellar-sdk';
 
 import type { Signer } from './signer';
-import { inTurn, server, submit } from './stellar';
+import { inTurn, prepare, rehearse, server, submit } from './stellar';
 import { world } from './world';
 
 /**
@@ -20,8 +20,7 @@ async function act(keeper: Signer, contract: string, fn: string, args: xdr.ScVal
       .build();
 
   // First the network says what has to be approved. Then the keeper approves it in the name of the website.
-  const first = await server.simulateTransaction(await build());
-  if (rpc.Api.isSimulationError(first)) throw new Error(first.error);
+  const first = await rehearse(await build());
   const until = first.latestLedger + 100;
   const auth = await Promise.all(
     first.result!.auth.map((entry) => {
@@ -30,7 +29,5 @@ async function act(keeper: Signer, contract: string, fn: string, args: xdr.ScVal
     }),
   );
   const signed = await build(auth);
-  const checked = await server.simulateTransaction(signed);
-  if (rpc.Api.isSimulationError(checked)) throw new Error(checked.error);
-  return (await submit(keeper, rpc.assembleTransaction(signed, checked).build() as Transaction)).tx;
+  return (await submit(keeper, await prepare(signed))).tx;
 }
