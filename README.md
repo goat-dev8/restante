@@ -22,7 +22,7 @@ cd site && npm ci && npm run dev        # http://localhost:4300
 
 1. Give your `package.json` to [Many at once](https://restante-post.vercel.app/many). It finds the websites of the people behind your packages, or the GitHub page of the account where the code is, and shares a sum between them with one signature. Or write one address on the envelope and press **Post it**. The page makes a test wallet for you, which takes about 20 seconds the first time.
 2. Under **Sent**, take back what nobody has collected.
-3. Be the owner of a real website. A free GitHub page is enough: open **Collect**, write `your-name.github.io`, press **Get my papers**, commit the file that opens, press **It is there**. The certificate comes from Let's Encrypt and goes from your browser to the contract. Nothing of ours is in between.
+3. Be the owner of a real website. A free GitHub page is enough: open **Collect**, write `your-name.github.io`, press **Get my papers**, and commit the file that opens. The page sees by itself when it is there. The certificate comes from Let's Encrypt and goes from your browser to the contract. Nothing of ours is in between.
 4. Scroll down to **Try to cheat the clerk**. Three buttons take a real public certificate to the live contract, and it refuses each for its own reason. We have also sent the three as transactions, linked below.
 
 **Our own first letter.** [goat-dev8.github.io](https://goat-dev8.github.io) is a page of ours, so that we could try both sides with a real certificate from Let's Encrypt. We sent the money and we collected it. Nobody else has claimed a website yet.
@@ -70,7 +70,7 @@ sequenceDiagram
 | [`invoice`](contracts/invoice) | Which website sent which file                                                                                                       |
 | [`card`](contracts/card)       | An account that pays only the websites on its list                                                                                  |
 
-What it uses of Stellar: contract accounts whose signature is [delegated](contracts/pobox/src/lib.rs) to another account (CAP-71, protocol 27), addresses that exist before their contract does, `secp256r1` for the certificate's key, storage that pays its own rent in small parts (protocol 26), USDC, muxed addresses for exchanges, SEP-45 and SEP-24 for payouts, x402 for agents. The [page](site) has no server. It talks to Stellar, to Let's Encrypt and to the public name service.
+What it uses of Stellar: contract accounts whose signature is [delegated](contracts/pobox/src/lib.rs) to another account (CAP-71, protocol 27), addresses that exist before their contract does, `secp256r1` for the certificate's key, storage that pays its own rent in small parts (protocol 26), USDC, muxed addresses for exchanges, SEP-45 and SEP-24 for payouts, x402 for agents. The [page](site) has no server. It talks to Stellar and to Let's Encrypt. About a name that you type it asks the public name service, the register of its ending, and the website itself. For a `package.json` it asks npm, and for a page on GitHub it asks GitHub.
 
 ## What stops a thief
 
