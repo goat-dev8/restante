@@ -233,3 +233,22 @@
 .own__cash .row {
   align-items: baseline;
 }
+.todo__wait {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.todo__wait i {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid var(--red);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: turn 0.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .todo__wait i {
+    animation: none;
+  }
+}
