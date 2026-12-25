@@ -1,13 +1,15 @@
 extern crate std;
 
-use crate::{Counter, CounterClient, Error, Item, FRESH};
+use crate::{Counter, CounterClient, Error, Item, Record, FIRM, FRESH, GOOD};
 use maker::{hint, NOW};
 use p256::ecdsa::{signature::hazmat::PrehashSigner, Signature, SigningKey};
+use pobox::{Error as BoxError, PoboxClient};
 use sha2::{Digest, Sha256};
 use soroban_sdk::{
-    testutils::{Address as _, Ledger},
+    contract, contractimpl,
+    testutils::{storage::Persistent, Address as _, Events, Ledger},
     token::{StellarAssetClient, TokenClient},
-    vec, Address, Bytes, BytesN, Env, String,
+    vec, Address, Bytes, BytesN, Env, Event, String,
 };
 use std::vec::Vec;
 
@@ -15,45 +17,61 @@ use std::vec::Vec;
 #[allow(dead_code)]
 mod maker;
 
-const WAIT: u64 = 7 * 86_400;
+const DAY: u64 = 86_400;
+const WAIT: u64 = 7 * DAY;
 const SHOP: &str = "shop.example";
-/// Built by `stellar contract build` before the tests run.
-const POBOX: &[u8] = include_bytes!("../../target/wasm32v1-none/release/pobox.wasm");
+/// The code of a website's account, as `stellar contract build` makes it. It lies here so that the tests run without
+/// that tool. CI builds it again and compares.
+const POBOX: &[u8] = include_bytes!("../../fixtures/pobox.wasm");
 
-struct Office<'a> {
+struct Office {
     env: Env,
-    id: Address,
-    desk: CounterClient<'a>,
-    money: TokenClient<'a>,
+    clerk: Address,
+    desk: CounterClient<'static>,
+    money: TokenClient<'static>,
     root: BytesN<32>,
     sender: Address,
 }
 
-fn office() -> Office<'static> {
+fn office() -> Office {
     let env = Env::default();
     env.ledger().set_timestamp(NOW);
     env.mock_all_auths();
     env.cost_estimate().budget().reset_unlimited();
     let xy = maker::point(&maker::key(1))[1..].to_vec();
     let key: BytesN<96> = Bytes::from_slice(&env, &xy).try_into().unwrap();
-    let lock = env.register(clerk::Clerk, (key, NOW + 10 * 365 * 86_400));
-    let id = env.register(Counter, (lock, env.deployer().upload_contract_wasm(POBOX), WAIT));
+    let roots = vec![&env, clerk::Root { key, until: NOW + 3650 * DAY }];
+    let clerk = env.register(clerk::Clerk, (roots,));
+    let id = env.register(Counter, (clerk.clone(), env.deployer().upload_contract_wasm(POBOX), WAIT));
     let asset = env.register_stellar_asset_contract_v2(Address::generate(&env)).address();
     let sender = Address::generate(&env);
     StellarAssetClient::new(&env, &asset).mint(&sender, &1_000);
     Office {
+        clerk,
         desk: CounterClient::new(&env, &id),
         money: TokenClient::new(&env, &asset),
         root: env.crypto().sha256(&Bytes::from_slice(&env, &xy)).into(),
         sender,
         env,
-        id,
     }
 }
 
-impl Office<'_> {
+impl Office {
     fn s(&self, x: &str) -> String {
         String::from_str(&self.env, x)
+    }
+    fn someone(&self) -> Address {
+        Address::generate(&self.env)
+    }
+    fn later(&self, seconds: u64) {
+        self.env.ledger().with_mut(|l| l.timestamp += seconds);
+    }
+    fn now(&self) -> u64 {
+        self.env.ledger().timestamp()
+    }
+    /// From here on nobody says yes to anything.
+    fn nobody_signs(&self) {
+        self.env.set_auths(&[]);
     }
     fn item(&self, name: &str, amount: i128) -> Item {
         Item { name: self.s(name), amount, note: self.s("Invoice 1042"), firm: 0 }
@@ -61,428 +79,654 @@ impl Office<'_> {
     fn post(&self, name: &str, amount: i128) -> Option<u32> {
         self.desk.post(&self.sender, &self.money.address, &self.item(name, amount))
     }
-    fn sign(&self, key: u8, name: &str, to: &Address) -> BytesN<64> {
-        let text: Vec<u8> = self.desk.message(&self.s(name), to).iter().collect();
+    /// The account of a website.
+    fn own(&self, name: &str) -> PoboxClient<'static> {
+        PoboxClient::new(&self.env, &self.desk.address(&self.s(name)))
+    }
+    fn held(&self, name: &str) -> i128 {
+        self.money.balance(&self.own(name).address)
+    }
+
+    fn paper(&self, names: &[&str], from: u64, life: u64) -> Vec<u8> {
+        use maker::{basic, cert, key, server, site_key, usage};
+        let ext = [usage(0x80), server(1), basic(false), maker::names(names)];
+        cert(&key(1), &site_key(9), from, from + life, &ext)
+    }
+    fn fresh(&self, name: &str) -> Vec<u8> {
+        self.paper(&[name], self.now() - 3600, 45 * DAY)
+    }
+    fn print(&self, cert: &[u8]) -> BytesN<32> {
+        BytesN::from_array(&self.env, &Sha256::digest(cert).into())
+    }
+    fn sign(&self, key: u8, name: &str, keeper: &Address, cert: &[u8]) -> BytesN<64> {
+        let text: Vec<u8> = self.desk.message(&self.s(name), keeper, &self.print(cert)).iter().collect();
         let k = SigningKey::from_slice(&[key; 32]).unwrap();
         let sig: Signature = k.sign_prehash(&Sha256::digest(&text)).unwrap();
         BytesN::from_array(&self.env, &sig.to_bytes().into())
     }
-    fn claim_with(&self, name: &str, cert: &[u8], to: &Address, sig: &BytesN<64>) -> Result<(), Error> {
-        let c = Bytes::from_slice(&self.env, cert);
-        match self.desk.try_claim(&self.s(name), &c, &self.root, &hint(&self.env, cert), to, sig) {
-            Ok(_) => Ok(()),
+    fn show(&self, name: &str, cert: &[u8], keeper: &Address, sig: &BytesN<64>) -> Result<Record, Error> {
+        let bytes = Bytes::from_slice(&self.env, cert);
+        match self.desk.try_claim(&self.s(name), &bytes, &self.root, &hint(&self.env, cert), keeper, sig) {
+            Ok(r) => Ok(r.unwrap()),
             Err(e) => Err(e.expect("the network refused the signature")),
         }
     }
-    /// The owner of the site proves it with a certificate made just now.
-    fn claim(&self, name: &str, to: &Address) -> Result<(), Error> {
-        let now = self.env.ledger().timestamp();
-        self.claim_with(name, &self.fresh(name, now), to, &self.sign(9, name, to))
+    /// Shows this certificate, signed by its own key.
+    fn with(&self, name: &str, cert: &[u8], keeper: &Address) -> Result<Record, Error> {
+        self.show(name, cert, keeper, &self.sign(9, name, keeper, cert))
     }
-    fn fresh(&self, name: &str, now: u64) -> Vec<u8> {
-        use maker::*;
-        let ext = [usage(0x80), server(1), basic(false), names(&[name])];
-        cert(&key(1), &site_key(9), now - 3600, now + 45 * 86_400, &ext)
-    }
-    fn someone(&self) -> Address {
-        Address::generate(&self.env)
+    /// The one who runs the site proves it with a certificate made just now.
+    fn claim(&self, name: &str, keeper: &Address) -> Record {
+        self.later(1);
+        self.with(name, &self.fresh(name), keeper).unwrap()
     }
 }
 
+// --- the way of the money
+
 #[test]
-fn money_waits_then_the_owner_gets_it_and_the_next_payment_arrives_at_once() {
+fn money_is_in_the_account_of_the_website_from_the_first_moment() {
     let t = office();
-    let owner = t.someone();
     assert_eq!(t.post(SHOP, 5), Some(0));
     assert_eq!(t.post(SHOP, 7), Some(1));
-    assert_eq!((t.money.balance(&t.sender), t.money.balance(&t.id)), (988, 12));
-    assert_eq!(t.desk.resolve(&t.s(SHOP)), None);
+    assert_eq!((t.money.balance(&t.sender), t.held(SHOP)), (988, 12));
+    assert_eq!(t.money.balance(&t.desk.address), 0);
 
-    t.claim(SHOP, &owner).unwrap();
+    let owner = t.someone();
+    let r = t.claim(SHOP, &owner);
+    assert_eq!((r.keeper.clone(), r.since, r.proved, r.next), (owner.clone(), t.now(), t.now(), None));
     assert_eq!(t.desk.resolve(&t.s(SHOP)), Some(owner.clone()));
-    assert_eq!(t.desk.hand_over(&t.s(SHOP), &vec![&t.env, 0, 1, 1, 8]), 2);
-    assert_eq!((t.money.balance(&owner), t.money.balance(&t.id)), (12, 0));
+    let s = t.own(SHOP).state();
+    assert_eq!((s.keeper, s.letters, s.done), (Some(owner), 2, 2));
 
+    // From now on there is nothing to wait for and nothing to recall.
     assert_eq!(t.post(SHOP, 30), None);
-    assert_eq!(t.money.balance(&owner), 42);
-    assert_eq!(t.desk.held(&t.s(SHOP), &0, &10).len(), 0);
+    assert_eq!(t.held(SHOP), 42);
+    let shop = t.someone();
+    t.own(SHOP).send(&t.money.address, &shop, &42);
+    assert_eq!(t.money.balance(&shop), 42);
 }
 
 #[test]
-fn a_box_can_be_paid_before_it_exists_and_never_moves() {
+fn a_website_can_be_paid_before_anybody_has_built_its_account() {
     let t = office();
+    let at = t.desk.address(&t.s(SHOP));
+    assert!(!at.exists());
+    // An ordinary transfer from an ordinary wallet.
+    t.money.transfer(&t.sender, &at, &25);
+    let owner = t.someone();
+    t.claim(SHOP, &owner);
+    assert_eq!((at.exists(), t.held(SHOP)), (true, 25));
+    assert_eq!(t.own(SHOP).state().name, t.s(SHOP));
+}
+
+#[test]
+fn every_website_has_its_own_account_and_it_never_moves() {
+    let t = office();
+    let at = t.desk.address(&t.s(SHOP));
+    assert_ne!(at, t.desk.address(&t.s("www.shop.example")));
+    assert_ne!(at, t.desk.address(&t.s("shop.example.com")));
     let (owner, buyer) = (t.someone(), t.someone());
-    let pobox = t.desk.address(&t.s(SHOP));
-    // An ordinary transfer from an ordinary wallet. Nobody has claimed it and there is no contract at this address.
-    t.money.transfer(&t.sender, &pobox, &25);
-    assert_eq!(t.money.balance(&pobox), 25);
-
-    t.claim(SHOP, &owner).unwrap();
-    let its = pobox::PoboxClient::new(&t.env, &pobox);
-    assert_eq!(its.name(), t.s(SHOP));
-    assert_eq!(its.empty(&t.money.address), 25);
-    assert_eq!(its.empty(&t.money.address), 0);
-    assert_eq!(t.money.balance(&owner), 25);
-
-    // The site is sold. The address on every old invoice still works, and pays the new owner.
+    t.claim(SHOP, &owner);
     t.desk.move_to(&t.s(SHOP), &buyer);
-    assert_eq!(t.desk.address(&t.s(SHOP)), pobox);
-    t.money.transfer(&t.sender, &pobox, &4);
-    its.empty(&t.money.address);
-    assert_eq!(t.money.balance(&buyer), 4);
+    assert_eq!(t.desk.address(&t.s(SHOP)), at);
+    assert_eq!(t.own(SHOP).state().keeper, Some(buyer));
 }
 
 #[test]
-fn a_box_waits_while_the_owner_changes() {
-    let t = office();
-    t.claim(SHOP, &t.someone()).unwrap();
-    let pobox = t.desk.address(&t.s(SHOP));
-    t.money.transfer(&t.sender, &pobox, &9);
-    t.claim(SHOP, &t.someone()).unwrap();
-    let its = pobox::PoboxClient::new(&t.env, &pobox);
-    assert_eq!(its.try_empty(&t.money.address), Err(Ok(pobox::Error::NoKeeper)));
-    assert_eq!(t.money.balance(&pobox), 9);
-}
-
-#[test]
-fn every_web_address_has_its_own_box() {
-    let t = office();
-    let a = t.desk.address(&t.s("a.example"));
-    assert_ne!(a, t.desk.address(&t.s("b.example")));
-    assert_eq!(a, t.desk.address(&t.s("a.example")));
-    assert_eq!(t.desk.try_address(&t.s("A.example")), Err(Ok(Error::BadName)));
-}
-
-#[test]
-fn the_sender_can_take_it_back_until_somebody_claims() {
+fn the_sender_can_recall_a_letter_until_somebody_claims() {
     let t = office();
     t.post(SHOP, 5);
     t.post(SHOP, 7);
-    t.desk.recall(&t.s(SHOP), &0);
-    assert_eq!(t.money.balance(&t.sender), 993);
-    assert_eq!(t.desk.try_recall(&t.s(SHOP), &0), Err(Ok(Error::Nothing)));
-    t.claim(SHOP, &t.someone()).unwrap();
-    assert_eq!(t.desk.try_recall(&t.s(SHOP), &1), Err(Ok(Error::TooLate)));
+    t.own(SHOP).recall(&0);
+    assert_eq!((t.money.balance(&t.sender), t.held(SHOP)), (993, 7));
+    assert_eq!(t.own(SHOP).try_recall(&0), Err(Ok(BoxError::NoLetter)));
+    t.claim(SHOP, &t.someone());
+    assert_eq!(t.own(SHOP).try_recall(&1), Err(Ok(BoxError::TooLate)));
+    assert_eq!(t.held(SHOP), 7);
 }
 
 #[test]
-fn only_the_sender_can_take_it_back() {
+fn a_firm_letter_stays_until_the_day_the_sender_named() {
     let t = office();
-    t.post(SHOP, 5);
-    t.desk.recall(&t.s(SHOP), &0);
-    let asked = &t.env.auths()[0];
-    assert_eq!(asked.0, t.sender);
+    let firm = |days: u64| Item { firm: NOW + days * DAY, ..t.item(SHOP, 5) };
+    let n = t.desk.post(&t.sender, &t.money.address, &firm(30)).unwrap();
+    assert_eq!(t.own(SHOP).letters(&0, &9).get(0).unwrap().1.firm, NOW + 30 * DAY);
+    t.later(30 * DAY - 1);
+    assert_eq!(t.own(SHOP).try_recall(&n), Err(Ok(BoxError::TooEarly)));
+    t.later(1);
+    t.own(SHOP).recall(&n);
+    assert_eq!(t.money.balance(&t.sender), 1_000);
 }
 
 #[test]
-fn a_thief_with_a_real_certificate_for_another_site_is_refused() {
+fn a_promise_is_a_year_at_most() {
     let t = office();
-    let thief = t.someone();
+    let try_firm = |firm| t.desk.try_post(&t.sender, &t.money.address, &Item { firm, ..t.item(SHOP, 5) });
+    assert_eq!(try_firm(NOW + FIRM + 1), Err(Ok(Error::TooLong)));
+    assert_eq!(try_firm(u64::MAX), Err(Ok(Error::TooLong)));
+    assert!(try_firm(NOW + FIRM).is_ok());
+}
+
+#[test]
+fn a_list_is_posted_whole_or_not_at_all() {
+    let t = office();
+    t.claim("claimed.example", &t.someone());
+    let list = vec![&t.env, t.item("claimed.example", 10), t.item("other.example", 20), t.item("claimed.example", 1)];
+    assert_eq!(t.desk.post_all(&t.sender, &t.money.address, &list), vec![&t.env, None, Some(0), None]);
+    assert_eq!((t.held("claimed.example"), t.held("other.example")), (11, 20));
+    let bad = vec![&t.env, t.item("third.example", 10), t.item("Not An Address", 20)];
+    assert_eq!(t.desk.try_post_all(&t.sender, &t.money.address, &bad), Err(Ok(Error::BadName)));
+    assert_eq!((t.money.balance(&t.sender), t.held("third.example")), (969, 0));
+}
+
+#[test]
+fn nonsense_is_refused() {
+    let t = office();
+    let try_post =
+        |i: Item| t.desk.try_post(&t.sender, &t.money.address, &i).map(|r| r.unwrap()).map_err(|e| e.unwrap());
+    assert_eq!(try_post(t.item(SHOP, 0)), Err(Error::BadAmount));
+    assert_eq!(try_post(t.item(SHOP, -1)), Err(Error::BadAmount));
+    assert_eq!(try_post(Item { note: t.s(&"a".repeat(81)), ..t.item(SHOP, 1) }), Err(Error::LongNote));
+    assert_eq!(try_post(Item { note: t.s(&"a".repeat(80)), ..t.item(SHOP, 1) }), Ok(Some(0)));
+    for name in ["", "shop", "Shop.example", "shop.example.", "*.example", "10.0.0.1", "shöp.example"] {
+        assert_eq!(try_post(t.item(name, 1)), Err(Error::BadName), "{name}");
+        assert_eq!(t.desk.try_address(&t.s(name)), Err(Ok(Error::BadName)));
+        assert_eq!((t.desk.resolve(&t.s(name)), t.desk.record(&t.s(name))), (None, None));
+    }
+    assert_eq!(try_post(t.item(&std::format!("{}.example", "a".repeat(300)), 1)), Err(Error::BadName));
+}
+
+// --- who may do what
+
+#[test]
+fn nobody_spends_for_somebody_else() {
+    let t = office();
     t.post(SHOP, 5);
-    let cert = t.fresh("thief.example", NOW);
-    assert_eq!(t.claim_with(SHOP, &cert, &thief, &t.sign(9, SHOP, &thief)), Err(Error::OtherSite));
+    let (owner, name) = (t.someone(), t.s("mine.example"));
+    t.claim("mine.example", &owner);
+    t.nobody_signs();
+    assert!(t.desk.try_post(&t.sender, &t.money.address, &t.item(SHOP, 5)).is_err());
+    assert!(t.desk.try_post_all(&t.sender, &t.money.address, &vec![&t.env, t.item(SHOP, 5)]).is_err());
+    assert!(t.desk.try_post_all(&t.sender, &t.money.address, &vec![&t.env]).is_err());
+    assert!(t.own(SHOP).try_recall(&0).is_err());
+    assert!(t.desk.try_move_to(&name, &t.someone()).is_err());
+    assert!(t.desk.try_release(&name).is_err());
+    assert!(t.own("mine.example").try_send(&t.money.address, &t.someone(), &0).is_err());
+    assert_eq!((t.desk.resolve(&name), t.held(SHOP)), (Some(owner), 5));
+}
+
+#[test]
+fn the_right_one_is_asked() {
+    let t = office();
+    let asked = || t.env.auths().iter().map(|(who, _)| who.clone()).collect::<Vec<_>>();
+    t.post(SHOP, 5);
+    assert_eq!(asked(), [t.sender.clone()]);
+    t.own(SHOP).recall(&0);
+    assert_eq!(asked(), [t.sender.clone()]);
+    let (first, second) = (t.someone(), t.someone());
+    t.claim(SHOP, &first);
+    assert_eq!(asked(), [], "a claim is signed by the certificate and by nobody else");
+    t.desk.move_to(&t.s(SHOP), &second);
+    assert_eq!(asked(), [first]);
+    t.desk.release(&t.s(SHOP));
+    assert_eq!(asked(), [second]);
+}
+
+#[test]
+fn only_the_counter_tells_an_account_who_keeps_it() {
+    let t = office();
+    t.claim(SHOP, &t.someone());
+    t.nobody_signs();
+    let own = t.own(SHOP);
+    assert!(own.try_give(&t.someone(), &u64::MAX).is_err());
+    assert!(own.try_lock().is_err());
+    assert!(own.try_note(&t.sender, &t.money.address, &1_000_000, &t.s(""), &0).is_err());
+}
+
+// --- certificates
+
+#[test]
+fn a_real_certificate_for_another_site_is_refused() {
+    let t = office();
+    let (thief, paper) = (t.someone(), t.fresh("thief.example"));
+    assert_eq!(t.with(SHOP, &paper, &thief), Err(Error::OtherSite));
+    assert_eq!(t.desk.record(&t.s(SHOP)), None);
+}
+
+#[test]
+fn one_certificate_can_be_for_the_address_with_and_without_www() {
+    let t = office();
+    let owner = t.someone();
+    let paper = t.paper(&["shop.example", "www.shop.example"], NOW - 3600, 45 * DAY);
+    t.with(SHOP, &paper, &owner).unwrap();
+    // The signature says which one, so the other one needs its own.
+    let first = t.sign(9, SHOP, &owner, &paper);
+    let r =
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.show("www.shop.example", &paper, &owner, &first)));
+    assert!(r.is_err());
+    t.with("www.shop.example", &paper, &owner).unwrap();
 }
 
 #[test]
 fn an_old_certificate_is_refused() {
     let t = office();
-    let to = t.someone();
-    let cert = t.fresh(SHOP, NOW);
-    t.env.ledger().set_timestamp(NOW - 3600 + FRESH + 1);
-    assert_eq!(t.claim_with(SHOP, &cert, &to, &t.sign(9, SHOP, &to)), Err(Error::Stale));
-    t.env.ledger().set_timestamp(NOW - 3600 + FRESH);
-    assert_eq!(t.claim_with(SHOP, &cert, &to, &t.sign(9, SHOP, &to)), Ok(()));
+    let owner = t.someone();
+    let old = t.paper(&[SHOP], NOW - FRESH - 1, 45 * DAY);
+    assert_eq!(t.with(SHOP, &old, &owner), Err(Error::Stale));
+    let just = t.paper(&[SHOP], NOW - FRESH, 45 * DAY);
+    assert!(t.with(SHOP, &just, &owner).is_ok());
+    let over = t.paper(&["b.example"], NOW - 3600, 1800);
+    assert_eq!(t.with("b.example", &over, &owner), Err(Error::Stale));
+    let ahead = t.paper(&["b.example"], NOW + 1, DAY);
+    assert_eq!(t.with("b.example", &ahead, &owner), Err(Error::Stale));
 }
 
 #[test]
 fn the_kind_that_an_earlier_owner_could_still_get_is_refused() {
     let t = office();
-    let to = t.someone();
-    use maker::*;
-    let ext = [usage(0x80), server(1), basic(false), names(&[SHOP])];
-    let long = cert(&key(1), &site_key(9), NOW - 3600, NOW + 89 * 86_400, &ext);
-    assert_eq!(t.claim_with(SHOP, &long, &to, &t.sign(9, SHOP, &to)), Err(Error::Stale));
-}
-
-#[test]
-fn a_proof_lasts_a_year() {
-    let t = office();
     let owner = t.someone();
-    t.claim(SHOP, &owner).unwrap();
-    t.env.ledger().set_timestamp(NOW + 365 * 86_400);
-    assert_eq!(t.post(SHOP, 1), None);
-    t.env.ledger().set_timestamp(NOW + 365 * 86_400 + 1);
-    assert_eq!(t.desk.resolve(&t.s(SHOP)), None);
-    assert_eq!(t.post(SHOP, 2), Some(0));
-    assert_eq!(t.desk.try_hand_over(&t.s(SHOP), &vec![&t.env, 0]), Err(Ok(Error::Unclaimed)));
-    t.claim(SHOP, &owner).unwrap();
-    assert_eq!(t.desk.hand_over(&t.s(SHOP), &vec![&t.env, 0]), 1);
-    assert_eq!(t.money.balance(&owner), 3);
+    assert_eq!(t.with(SHOP, &t.paper(&[SHOP], NOW - 3600, 90 * DAY), &owner), Err(Error::Stale));
+    assert_eq!(t.with(SHOP, &t.paper(&[SHOP], NOW - 3600, 46 * DAY + 1), &owner), Err(Error::Stale));
+    assert!(t.with(SHOP, &t.paper(&[SHOP], NOW - 3600, 46 * DAY), &owner).is_ok());
 }
 
 #[test]
 fn a_certificate_from_nobody_is_refused() {
-    let t = office();
-    let to = t.someone();
     use maker::*;
-    let ext = [usage(0x80), server(1), basic(false), names(&[SHOP])];
-    let own = cert(&key(77), &site_key(9), NOW - 60, NOW + 60, &ext);
-    assert_eq!(t.claim_with(SHOP, &own, &to, &t.sign(9, SHOP, &to)), Err(Error::BadCertificate));
+    let t = office();
+    let owner = t.someone();
+    let ext = [usage(0x80), server(1), names(&[SHOP])];
+    let own = cert(&key(2), &site_key(9), NOW - 3600, NOW + 45 * DAY, &ext);
+    assert_eq!(t.with(SHOP, &own, &owner), Err(Error::BadCertificate));
+    // Signed by an authority the clerk has not met: that can be helped, so it has its own number.
+    let (c, sig) = (Bytes::from_slice(&t.env, &own), t.sign(9, SHOP, &owner, &own));
+    let by = BytesN::from_array(&t.env, &[3; 32]);
+    let r = t.desk.try_claim(&t.s(SHOP), &c, &by, &hint(&t.env, &own), &owner, &sig);
+    assert_eq!(r, Err(Ok(Error::NewAuthority)));
+}
+
+#[test]
+fn a_certificate_works_once_and_never_after_a_newer_one() {
+    let t = office();
+    let (owner, other) = (t.someone(), t.someone());
+    let first = t.fresh(SHOP);
+    t.later(60);
+    let second = t.fresh(SHOP);
+    t.with(SHOP, &second, &owner).unwrap();
+    assert_eq!(t.with(SHOP, &second, &owner), Err(Error::Used));
+    assert_eq!(t.with(SHOP, &second, &other), Err(Error::Used));
+    assert_eq!(t.with(SHOP, &first, &other), Err(Error::Used));
+    // Giving the site back does not make old papers good again.
+    t.desk.release(&t.s(SHOP));
+    assert_eq!(t.with(SHOP, &second, &owner), Err(Error::Used));
 }
 
 #[test]
 #[should_panic(expected = "the network refused the signature")]
 fn a_published_certificate_is_useless_without_its_key() {
     let t = office();
-    let thief = t.someone();
-    let _ = t.claim_with(SHOP, &t.fresh(SHOP, NOW), &thief, &t.sign(5, SHOP, &thief));
+    let (thief, paper) = (t.someone(), t.fresh(SHOP));
+    let _ = t.show(SHOP, &paper, &thief, &t.sign(5, SHOP, &thief, &paper));
 }
 
 #[test]
-#[should_panic(expected = "the network refused the signature")]
-fn a_signature_cannot_be_sent_to_another_account() {
+fn a_signature_is_good_for_one_claim_and_nothing_else() {
     let t = office();
-    let sig = t.sign(9, SHOP, &t.someone());
-    let _ = t.claim_with(SHOP, &t.fresh(SHOP, NOW), &t.someone(), &sig);
-}
-
-#[test]
-#[should_panic(expected = "the network refused the signature")]
-fn a_signature_works_once() {
-    let t = office();
-    let (first, second) = (t.someone(), t.someone());
-    let sig = t.sign(9, SHOP, &first);
-    t.claim_with(SHOP, &t.fresh(SHOP, NOW), &first, &sig).unwrap();
-    t.desk.move_to(&t.s(SHOP), &second);
-    // Without the turn in the message, this old proof would start a change back to the first account.
-    let _ = t.claim_with(SHOP, &t.fresh(SHOP, NOW), &first, &sig);
+    let (owner, thief, paper) = (t.someone(), t.someone(), t.fresh(SHOP));
+    let good = t.desk.message(&t.s(SHOP), &owner, &t.print(&paper));
+    let not = |other: Bytes, what: &str| assert_ne!(good, other, "{what}");
+    not(t.desk.message(&t.s(SHOP), &thief, &t.print(&paper)), "another keeper");
+    not(t.desk.message(&t.s("other.example"), &owner, &t.print(&paper)), "another website");
+    not(t.desk.message(&t.s(SHOP), &owner, &t.print(&t.fresh("x.example"))), "another certificate");
+    let code = t.env.deployer().upload_contract_wasm(POBOX);
+    let twin = CounterClient::new(&t.env, &t.env.register(Counter, (t.clerk.clone(), code, WAIT)));
+    not(twin.message(&t.s(SHOP), &owner, &t.print(&paper)), "another counter");
+    t.env.ledger().set_network_id([8; 32]);
+    not(t.desk.message(&t.s(SHOP), &owner, &t.print(&paper)), "another network");
+    t.env.ledger().set_network_id([0; 32]);
+    let sig = t.sign(9, SHOP, &owner, &paper);
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.show(SHOP, &paper, &thief, &sig)));
+    assert!(r.is_err());
+    assert_eq!(t.desk.record(&t.s(SHOP)), None);
 }
 
 #[test]
 fn both_forms_of_a_signature_are_fine() {
     let t = office();
-    let to = t.someone();
-    let s = Signature::from_slice(&t.sign(9, SHOP, &to).to_array()).unwrap();
-    let other = Signature::from_scalars(s.r().to_bytes(), (-*s.s()).to_bytes()).unwrap();
-    let sig = BytesN::from_array(&t.env, &other.to_bytes().into());
-    assert_eq!(t.claim_with(SHOP, &t.fresh(SHOP, NOW), &to, &sig), Ok(()));
+    let owner = t.someone();
+    let other_form = |sig: &BytesN<64>| {
+        let s = Signature::from_slice(&sig.to_array()).unwrap();
+        let (r, s) = s.split_scalars();
+        BytesN::from_array(&t.env, &Signature::from_scalars(r, -s).unwrap().to_bytes().into())
+    };
+    let paper = t.fresh(SHOP);
+    let one = t.sign(9, SHOP, &owner, &paper);
+    let two = other_form(&one);
+    assert_ne!(one, two);
+    t.show(SHOP, &paper, &owner, &one).unwrap();
+    let paper = t.fresh("b.example");
+    let two = other_form(&t.sign(9, "b.example", &owner, &paper));
+    t.show("b.example", &paper, &owner, &two).unwrap();
 }
 
 #[test]
-fn a_new_owner_waits_and_money_waits_too() {
+fn a_website_cannot_be_kept_by_itself_or_by_the_counter() {
+    let t = office();
+    let (own, desk) = (t.desk.address(&t.s(SHOP)), t.desk.address.clone());
+    assert_eq!(t.with(SHOP, &t.fresh(SHOP), &own), Err(Error::BadKeeper));
+    assert_eq!(t.with(SHOP, &t.fresh(SHOP), &desk), Err(Error::BadKeeper));
+    t.claim(SHOP, &t.someone());
+    assert_eq!(t.desk.try_move_to(&t.s(SHOP), &own), Err(Ok(Error::BadKeeper)));
+    assert_eq!(t.desk.try_move_to(&t.s(SHOP), &desk), Err(Ok(Error::BadKeeper)));
+}
+
+// --- when a website changes hands
+
+#[test]
+fn a_new_owner_waits_and_the_account_is_locked_until_then() {
     let t = office();
     let (old, new) = (t.someone(), t.someone());
-    t.claim(SHOP, &old).unwrap();
-    t.claim(SHOP, &new).unwrap();
-    assert_eq!(t.desk.resolve(&t.s(SHOP)), None);
-    assert_eq!(t.post(SHOP, 5), Some(0));
-    assert_eq!(t.desk.try_hand_over(&t.s(SHOP), &vec![&t.env, 0]), Err(Ok(Error::Moving)));
-    assert_eq!(t.desk.try_settle(&t.s(SHOP)), Err(Ok(Error::TooEarly)));
-    assert_eq!(t.desk.try_move_to(&t.s(SHOP), &old), Err(Ok(Error::Moving)));
+    t.post(SHOP, 5);
+    let since = t.claim(SHOP, &old).since;
+    let r = t.claim(SHOP, &new);
+    let asked = t.now();
+    assert_eq!((r.keeper, r.next, r.at), (old.clone(), Some(new.clone()), asked + WAIT));
+    assert_eq!((t.desk.resolve(&t.s(SHOP)), t.own(SHOP).state().keeper), (None, None));
+    assert_eq!(t.desk.try_move_to(&t.s(SHOP), &t.someone()), Err(Ok(Error::Moving)));
 
-    t.env.ledger().set_timestamp(NOW + WAIT);
+    // What came before is the website's. What comes now can be recalled.
+    assert_eq!(t.own(SHOP).try_recall(&0), Err(Ok(BoxError::TooLate)));
+    assert_eq!((t.post(SHOP, 3), t.post(SHOP, 4)), (Some(1), Some(2)));
+    t.own(SHOP).recall(&1);
+
+    t.later(WAIT - 1);
+    assert_eq!(t.desk.try_settle(&t.s(SHOP)), Err(Ok(Error::TooEarly)));
+    t.later(1);
+    t.nobody_signs();
     t.desk.settle(&t.s(SHOP));
-    assert_eq!(t.desk.resolve(&t.s(SHOP)), Some(new.clone()));
-    assert_eq!(t.desk.hand_over(&t.s(SHOP), &vec![&t.env, 0]), 1);
-    assert_eq!((t.money.balance(&old), t.money.balance(&new)), (0, 5));
+    let r = t.desk.record(&t.s(SHOP)).unwrap();
+    assert_eq!((r.keeper.clone(), r.since, r.proved, r.next, r.at), (new.clone(), since, asked, None, 0));
+    assert_eq!((t.own(SHOP).state().keeper, t.held(SHOP)), (Some(new), 9));
+    t.env.mock_all_auths();
+    assert_eq!(t.own(SHOP).try_recall(&2), Err(Ok(BoxError::TooLate)));
+    assert_eq!(t.desk.try_settle(&t.s(SHOP)), Err(Ok(Error::Nothing)));
+    assert_eq!(t.desk.try_settle(&t.s("nobody.example")), Err(Ok(Error::Unclaimed)));
 }
 
 #[test]
-fn the_owner_stops_a_thief_by_proving_it_again() {
+fn the_keeper_ends_a_change_by_proving_it_again() {
     let t = office();
     let (owner, thief) = (t.someone(), t.someone());
-    t.claim(SHOP, &owner).unwrap();
-    t.claim(SHOP, &thief).unwrap();
-    t.env.ledger().set_timestamp(NOW + 86_400);
-    t.claim(SHOP, &owner).unwrap();
+    t.claim(SHOP, &owner);
+    t.claim(SHOP, &thief);
+    t.claim(SHOP, &owner);
     assert_eq!(t.desk.resolve(&t.s(SHOP)), Some(owner.clone()));
+    assert_eq!(t.own(SHOP).state().keeper, Some(owner));
+    t.later(WAIT);
     assert_eq!(t.desk.try_settle(&t.s(SHOP)), Err(Ok(Error::Nothing)));
-    assert_eq!(t.post(SHOP, 5), None);
-    assert_eq!(t.money.balance(&owner), 5);
 }
 
 #[test]
-fn a_list_is_paid_with_one_signature() {
+fn proving_it_twice_does_not_make_the_new_owner_wait_longer() {
     let t = office();
-    let owner = t.someone();
-    t.claim("claimed.example", &owner).unwrap();
-    let list =
-        vec![&t.env, t.item("claimed.example", 10), t.item("unclaimed.example", 20), t.item("claimed.example", 1)];
-    let done = t.desk.post_all(&t.sender, &t.money.address, &list);
-    assert_eq!(done, vec![&t.env, None, Some(0), None]);
-    assert_eq!((t.money.balance(&owner), t.money.balance(&t.id)), (11, 20));
-}
-
-#[test]
-fn one_address_has_one_spelling() {
-    let t = office();
-    let long = std::format!("{}.example", "a".repeat(64));
-    let bad = [
-        "",
-        "example",
-        "Example.com",
-        "example.com.",
-        ".example.com",
-        "a..b",
-        "-a.com",
-        "a-.com",
-        "a_b.com",
-        "a b.com",
-        "10.0.0.1",
-        "exämple.com",
-        "http://a.com",
-        &long,
-    ];
-    for name in bad {
-        let r = t.desk.try_post(&t.sender, &t.money.address, &t.item(name, 1));
-        assert_eq!(r, Err(Ok(Error::BadName)), "{name}");
-    }
-    for name in ["a.co", "xn--exmple-cua.com", "a-b.c-d.example", "1.example", "3com.com"] {
-        assert_eq!(t.post(name, 1), Some(0), "{name}");
-    }
-    let longest = std::format!("{}.{}.{}.{}", "a".repeat(63), "b".repeat(63), "c".repeat(63), "d".repeat(61));
-    assert_eq!(t.post(&longest, 1), Some(0));
-    assert_eq!(t.desk.try_count(&t.s(&(longest + "d"))), Err(Ok(Error::BadName)));
-}
-
-#[test]
-fn nothing_and_less_than_nothing_are_refused() {
-    let t = office();
-    for amount in [0, -5] {
-        let r = t.desk.try_post(&t.sender, &t.money.address, &t.item(SHOP, amount));
-        assert_eq!(r, Err(Ok(Error::BadAmount)));
-    }
-    let note = t.s(&"n".repeat(81));
-    let r = t.desk.try_post(&t.sender, &t.money.address, &Item { note, ..t.item(SHOP, 1) });
-    assert_eq!(r, Err(Ok(Error::LongNote)));
-}
-
-/// Any order of calls: the contract always holds exactly what is written down as waiting, and nothing is lost.
-#[test]
-fn no_order_of_calls_creates_or_loses_money() {
-    for seed in 1..=12u64 {
-        let t = office();
-        let people: Vec<Address> = (0..3).map(|_| t.someone()).collect();
-        let sites = ["a.example", "b.example"];
-        let mut x = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15);
-        let mut dice = |n: u64| {
-            x ^= x << 13;
-            x ^= x >> 7;
-            x ^= x << 17;
-            x % n
-        };
-        for _ in 0..60 {
-            let name = sites[dice(2) as usize];
-            let who = &people[dice(3) as usize];
-            match dice(8) {
-                0..=2 => {
-                    let _ = t.desk.try_post(&t.sender, &t.money.address, &t.item(name, 1 + dice(40) as i128));
-                }
-                3 => {
-                    let _ = t.desk.try_recall(&t.s(name), &(dice(12) as u32));
-                }
-                4 => {
-                    let _ = t.claim(name, who);
-                }
-                5 => {
-                    let n = dice(12) as u32;
-                    let _ = t.desk.try_hand_over(&t.s(name), &vec![&t.env, n, n + 1, n]);
-                }
-                6 => {
-                    let _ = t.desk.try_settle(&t.s(name));
-                    let _ = t.desk.try_move_to(&t.s(name), who);
-                }
-                _ => t.env.ledger().set_timestamp(t.env.ledger().timestamp() + dice(4) * 86_400),
-            }
-            let noted: i128 = sites
-                .iter()
-                .flat_map(|n| t.desk.held(&t.s(n), &0, &200).iter().map(|(_, l)| l.amount).collect::<Vec<_>>())
-                .sum();
-            assert_eq!(t.money.balance(&t.id), noted, "seed {seed}");
-            let all: i128 = people.iter().chain([&t.sender, &t.id]).map(|a| t.money.balance(a)).sum();
-            assert_eq!(all, 1_000, "seed {seed}");
-        }
-    }
-}
-
-#[test]
-fn a_firm_letter_stays_until_the_day_the_sender_named() {
-    let t = office();
-    let firm = Item { firm: NOW + 30 * 86_400, ..t.item(SHOP, 5) };
-    let number = t.desk.post(&t.sender, &t.money.address, &firm).unwrap();
-    assert_eq!(t.desk.held(&t.s(SHOP), &0, &9).get(0).unwrap().1.firm, NOW + 30 * 86_400);
-    assert_eq!(t.desk.try_recall(&t.s(SHOP), &number), Err(Ok(Error::TooEarly)));
-    t.env.ledger().set_timestamp(NOW + 30 * 86_400);
-    t.desk.recall(&t.s(SHOP), &number);
-    assert_eq!(t.money.balance(&t.sender), 1_000);
-}
-
-#[test]
-fn a_firm_letter_still_goes_to_the_owner_at_once() {
-    let t = office();
-    let owner = t.someone();
-    let number = t.desk.post(&t.sender, &t.money.address, &Item { firm: NOW + 86_400, ..t.item(SHOP, 5) }).unwrap();
-    t.claim(SHOP, &owner).unwrap();
-    assert_eq!(t.desk.hand_over(&t.s(SHOP), &vec![&t.env, number]), 1);
-    assert_eq!(t.money.balance(&owner), 5);
-}
-
-#[test]
-fn a_promise_is_a_year_at_most() {
-    let t = office();
-    let long = |firm| t.desk.try_post(&t.sender, &t.money.address, &Item { firm, ..t.item(SHOP, 5) });
-    assert_eq!(long(NOW + 365 * 86_400 + 1), Err(Ok(Error::TooLong)));
-    assert_eq!(long(u64::MAX), Err(Ok(Error::TooLong)));
-    assert!(long(NOW + 365 * 86_400).is_ok());
-}
-
-#[test]
-fn the_account_of_a_site_goes_with_its_owner() {
-    let t = office();
-    let (first, buyer) = (t.someone(), t.someone());
-    let its = pobox::PoboxClient::new(&t.env, &t.desk.address(&t.s(SHOP)));
-    t.claim(SHOP, &first).unwrap();
-    assert_eq!(its.keeper(), Some(first.clone()));
-    // Somebody else proves the site: nobody uses its account until that is settled.
-    t.claim(SHOP, &buyer).unwrap();
-    assert_eq!(its.keeper(), None);
-    // The first owner proves it again and has it back.
-    t.claim(SHOP, &first).unwrap();
-    assert_eq!(its.keeper(), Some(first.clone()));
-    t.claim(SHOP, &buyer).unwrap();
-    t.env.ledger().set_timestamp(NOW + WAIT);
+    let new = t.someone();
+    t.claim(SHOP, &t.someone());
+    let at = t.claim(SHOP, &new).at;
+    t.later(3 * DAY);
+    assert_eq!(t.claim(SHOP, &new).at, at);
+    t.later(4 * DAY);
     t.desk.settle(&t.s(SHOP));
-    assert_eq!(its.keeper(), Some(buyer.clone()));
-    t.desk.move_to(&t.s(SHOP), &first);
-    assert_eq!(its.keeper(), Some(first));
+    assert_eq!(t.desk.resolve(&t.s(SHOP)), Some(new));
 }
 
 #[test]
-fn an_old_proof_locks_the_account_of_the_site() {
+fn a_former_owner_cannot_spoil_the_claim_of_the_new_one() {
+    let t = office();
+    let (old, new) = (t.someone(), t.someone());
+    t.claim(SHOP, &old);
+    t.later(1);
+    let paper = t.fresh(SHOP);
+    let sig = t.sign(9, SHOP, &new, &paper);
+    // Whatever the old one does before it lands, the signed claim stays good.
+    t.desk.move_to(&t.s(SHOP), &old);
+    t.desk.move_to(&t.s(SHOP), &t.someone());
+    assert_eq!(t.show(SHOP, &paper, &new, &sig).unwrap().next, Some(new));
+}
+
+#[test]
+fn a_proof_lasts_a_quarter() {
     let t = office();
     let owner = t.someone();
-    t.claim(SHOP, &owner).unwrap();
-    let its = pobox::PoboxClient::new(&t.env, &t.desk.address(&t.s(SHOP)));
-    t.env.ledger().set_timestamp(NOW + 365 * 86_400);
-    assert_eq!(its.keeper(), Some(owner));
-    t.env.ledger().set_timestamp(NOW + 365 * 86_400 + 1);
-    assert_eq!(its.keeper(), None);
+    t.claim(SHOP, &owner);
+    t.later(GOOD);
+    assert_eq!((t.post(SHOP, 1), t.desk.resolve(&t.s(SHOP))), (None, Some(owner.clone())));
+    t.later(1);
+    assert_eq!((t.desk.resolve(&t.s(SHOP)), t.own(SHOP).state().keeper), (None, None));
+    let own = t.own(SHOP);
+    assert_eq!(own.try_send(&t.money.address, &t.someone(), &1), Err(Ok(BoxError::NoKeeper)));
+    // New money can be recalled, and nobody could have spent it in the meantime.
+    assert_eq!((t.post(SHOP, 6), t.post(SHOP, 7)), (Some(0), Some(1)));
+    own.recall(&0);
+    t.claim(SHOP, &owner);
+    assert_eq!((own.try_recall(&1), t.held(SHOP)), (Err(Ok(BoxError::TooLate)), 8));
+}
+
+#[test]
+fn somebody_new_waits_even_after_the_proof_is_old() {
+    let t = office();
+    let (owner, new) = (t.someone(), t.someone());
+    t.claim(SHOP, &owner);
+    t.later(2 * GOOD);
+    assert_eq!(t.claim(SHOP, &new).next, Some(new));
 }
 
 #[test]
 fn an_owner_can_give_a_site_back() {
     let t = office();
     let (owner, next) = (t.someone(), t.someone());
-    t.claim(SHOP, &owner).unwrap();
-    let old = t.sign(9, SHOP, &owner);
+    t.claim(SHOP, &owner);
     t.desk.release(&t.s(SHOP));
-    let its = pobox::PoboxClient::new(&t.env, &t.desk.address(&t.s(SHOP)));
-    assert_eq!((t.desk.resolve(&t.s(SHOP)), its.keeper()), (None, None));
-    // Money is held again, and its sender can recall it again.
+    assert_eq!((t.desk.resolve(&t.s(SHOP)), t.own(SHOP).state().keeper), (None, None));
+    assert_eq!(t.desk.try_release(&t.s(SHOP)), Err(Ok(Error::Unclaimed)));
+    assert_eq!(t.desk.try_move_to(&t.s(SHOP), &owner), Err(Ok(Error::Unclaimed)));
     assert_eq!(t.post(SHOP, 5), Some(0));
-    t.desk.recall(&t.s(SHOP), &0);
-    // The next one does not wait for somebody who has left, and an old signature is worth nothing.
-    assert_ne!(old, t.sign(9, SHOP, &owner));
-    t.claim(SHOP, &next).unwrap();
-    assert_eq!((t.desk.resolve(&t.s(SHOP)), its.keeper()), (Some(next.clone()), Some(next)));
+    t.own(SHOP).recall(&0);
+    // The next one does not wait for somebody who has left.
+    assert_eq!(t.claim(SHOP, &next).next, None);
+    assert_eq!(t.desk.resolve(&t.s(SHOP)), Some(next));
+    assert_eq!(t.desk.try_release(&t.s("nobody.example")), Err(Ok(Error::Unclaimed)));
+}
+
+#[test]
+#[should_panic]
+fn a_wait_without_an_end_is_refused() {
+    let t = office();
+    t.env.register(Counter, (t.clerk.clone(), BytesN::from_array(&t.env, &[0; 32]), u64::MAX));
+}
+
+// --- tokens that lie, and tokens that freeze
+
+/// Keeps a tenth of everything.
+#[contract]
+struct Greedy;
+#[contractimpl]
+impl Greedy {
+    pub fn balance(env: Env, id: Address) -> i128 {
+        env.storage().persistent().get(&id).unwrap_or(0)
+    }
+    pub fn transfer(env: Env, _from: Address, to: Address, amount: i128) {
+        env.storage().persistent().set(&to, &(Self::balance(env.clone(), to.clone()) + amount * 9 / 10));
+    }
+}
+/// Says that it moved and moves nothing.
+#[contract]
+struct Liar;
+#[contractimpl]
+impl Liar {
+    pub fn balance(_env: Env, _id: Address) -> i128 {
+        7
+    }
+    pub fn transfer(_env: Env, _from: Address, _to: Address, _amount: i128) {}
+}
+
+#[test]
+fn what_is_written_down_is_what_came_in() {
+    let t = office();
+    for token in [t.env.register(Greedy, ()), t.env.register(Liar, ())] {
+        assert_eq!(t.desk.try_post(&t.sender, &token, &t.item(SHOP, 100)), Err(Ok(Error::BadToken)));
+    }
+    // Something that is no token at all.
+    assert!(t.desk.try_post(&t.sender, &t.clerk, &t.item(SHOP, 100)).is_err());
+}
+
+#[test]
+fn a_frozen_website_freezes_nobody_else() {
+    let t = office();
+    let issuer = Address::generate(&t.env);
+    let asset = t.env.register_stellar_asset_contract_v2(issuer);
+    asset.issuer().set_flag(soroban_sdk::testutils::IssuerFlags::RevocableFlag);
+    let admin = StellarAssetClient::new(&t.env, &asset.address());
+    admin.mint(&t.sender, &100);
+    for name in ["bad.example", "good.example"] {
+        t.desk.post(&t.sender, &asset.address(), &t.item(name, 10));
+    }
+    admin.set_authorized(&t.own("bad.example").address, &false);
+    assert!(t.own("bad.example").try_recall(&0).is_err());
+    t.own("good.example").recall(&0);
+}
+
+// --- what others can see, and what storage costs
+
+#[test]
+fn everything_is_announced() {
+    let t = office();
+    let (a, b) = (t.someone(), t.someone());
+    let site: BytesN<32> = t.env.crypto().sha256(&Bytes::from_slice(&t.env, SHOP.as_bytes())).into();
+    let name = t.s(SHOP);
+    let desk = t.desk.address.clone();
+    let said = || t.env.events().all().filter_by_contract(&desk).events().to_vec();
+    macro_rules! says {
+        ($e:expr) => {{
+            let heard = said();
+            assert_eq!(heard, std::vec![$e.to_xdr(&t.env, &desk)]);
+        }};
+    }
+    let posted = |number, amount| crate::Posted {
+        site: site.clone(),
+        from: t.sender.clone(),
+        name: name.clone(),
+        number,
+        token: t.money.address.clone(),
+        amount,
+        note: t.s("Invoice 1042"),
+        firm: 0,
+    };
+    t.post(SHOP, 5);
+    says!(posted(Some(0), 5));
+    let paper = t.fresh(SHOP);
+    let sig = t.sign(9, SHOP, &a, &paper);
+    t.show(SHOP, &paper, &a, &sig).unwrap();
+    says!(crate::Claimed { site: site.clone(), keeper: a.clone(), name: name.clone() });
+    t.post(SHOP, 6);
+    says!(posted(None, 6));
+    t.later(1);
+    let paper = t.fresh(SHOP);
+    let sig = t.sign(9, SHOP, &b, &paper);
+    let at = t.show(SHOP, &paper, &b, &sig).unwrap().at;
+    says!(crate::Contested { site: site.clone(), keeper: a, name: name.clone(), next: b.clone(), at });
+    t.later(WAIT);
+    t.desk.settle(&name);
+    says!(crate::Moved { site: site.clone(), keeper: b.clone(), name: name.clone() });
+    t.desk.release(&name);
+    says!(crate::Released { site, keeper: b, name });
+}
+
+#[test]
+fn sending_five_dollars_never_pays_for_months_of_storage() {
+    use soroban_sdk::testutils::storage::Instance;
+    let t = office();
+    let left = || t.env.as_contract(&t.desk.address, || t.env.storage().instance().get_ttl());
+    t.env.ledger().with_mut(|l| l.sequence_number += l.min_persistent_entry_ttl - 1000);
+    let before = left();
+    t.post(SHOP, 5);
+    assert!(left() > before && left() <= before + common::STEP, "{before} {}", left());
+    let record = |t: &Office| {
+        let site: BytesN<32> = t.env.crypto().sha256(&Bytes::from_slice(&t.env, SHOP.as_bytes())).into();
+        t.env.as_contract(&t.desk.address, || t.env.storage().persistent().get_ttl(&crate::Key::Record(site)))
+    };
+    t.claim(SHOP, &t.someone());
+    assert!(record(&t) >= common::KEEP - common::DAY);
+}
+
+// --- any order of anything
+
+/// Three websites, three people, and 1,500 random calls. After each one the books are compared with a simple
+/// model: no money appears or disappears, and whatever can be recalled can be paid.
+#[test]
+fn no_order_of_calls_creates_or_loses_money() {
+    let t = office();
+    let sites = ["a.example", "b.example", "c.example"];
+    let people: Vec<Address> = (0..3).map(|_| t.someone()).collect();
+    let mint = StellarAssetClient::new(&t.env, &t.money.address);
+    people.iter().for_each(|p| mint.mint(p, &10_000));
+    let total = || {
+        let all = people.iter().chain([&t.sender]).map(|p| t.money.balance(p)).sum::<i128>();
+        all + sites.iter().map(|s| t.held(s)).sum::<i128>()
+    };
+    let sum = total();
+    let mut seed = 20_261_225u64;
+    let mut roll = |n: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % n
+    };
+    let mut seen = [0u32; 7];
+    for _ in 0..1_500 {
+        let (site, who) = (sites[roll(3) as usize], people[roll(3) as usize].clone());
+        let name = t.s(site);
+        let what = roll(7) as usize;
+        let ok = match what {
+            0 | 1 => t.desk.try_post(&who, &t.money.address, &t.item(site, 1 + roll(50) as i128)).is_ok(),
+            2 => match t.desk.address(&name).exists() {
+                true => {
+                    let last = t.own(site).state().letters;
+                    t.own(site).try_recall(&last.saturating_sub(1 + roll(3) as u32)).is_ok()
+                }
+                false => false,
+            },
+            3 => {
+                t.later(1);
+                t.with(site, &t.fresh(site), &who).is_ok()
+            }
+            4 => {
+                t.later([DAY, WAIT, GOOD / 2][roll(3) as usize]);
+                t.desk.try_settle(&name).is_ok()
+            }
+            5 => match t.desk.resolve(&name) {
+                Some(_) => {
+                    let has = t.held(site);
+                    let some = roll(has as u64 + 2) as i128;
+                    t.own(site).try_send(&t.money.address, &who, &some).is_ok_and(|_| some <= has)
+                }
+                None => {
+                    assert!(!t.desk.address(&name).exists() || t.own(site).state().keeper.is_none());
+                    false
+                }
+            },
+            _ => roll(2) == 0 && t.desk.try_release(&name).is_ok(),
+        };
+        seen[what] += ok as u32;
+        assert_eq!(total(), sum);
+        for s in sites {
+            if t.desk.address(&t.s(s)).exists() {
+                let (own, st) = (t.own(s), t.own(s).state());
+                let open: i128 = own.letters(&st.done, &1000).iter().map(|(_, l)| l.amount).sum();
+                assert!(open <= t.held(s), "{s} owes {open} and has {}", t.held(s));
+                assert_eq!(st.keeper, t.desk.resolve(&t.s(s)), "the account and the counter agree on who keeps {s}");
+            }
+        }
+    }
+    assert!(seen.iter().all(|n| *n > 5), "every kind of call was tried: {seen:?}");
 }
