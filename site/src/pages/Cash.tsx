@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { Anchor, CashState } from '../lib/anchor';
 import { cut, live, money, shelf, world } from '../lib/world';
-import { inWords } from '../lib/words';
+import { Unsure, inWords } from '../lib/words';
 import { usePurse } from '../purse';
 
-type Open = { id: string; token: string; url: string; amount: number; paid?: string };
+/** `paid` is the transaction with the money, from the moment it leaves. `sure`: it has arrived. */
+type Open = { id: string; token: string; url: string; amount: number; paid?: string; at?: number; sure?: boolean };
 const spot = (name: string) => shelf(`cash.${name}`);
 const kept = (name: string): Open | null => {
   try {
@@ -60,6 +61,34 @@ export function Cash({
     };
   }, [job]);
 
+  // The money has left, and then the page was closed or the line went dead. Nothing is sent again before this is known.
+  const paid = job && !job.sure && busy !== 'send' ? job.paid : undefined;
+  useEffect(() => {
+    if (!paid) return;
+    let gone = false;
+    let wait: ReturnType<typeof setTimeout>;
+    const ask = async () => {
+      const j = kept(name);
+      const { whatBecameOf } = await import('../lib/stellar');
+      // It is good for a minute and a half.
+      const fate = await whatBecameOf(paid, Math.floor((j?.at ?? 0) / 1000) + 120).catch(() => null);
+      if (gone || j?.paid !== paid) return;
+      if (fate?.state === 'failed' || fate?.state === 'never') {
+        put({ ...j, paid: undefined });
+        setWhy('Your payment to the cash desk did not go through. Nothing has moved.');
+      } else if (fate && fate.state !== 'waiting') {
+        put({ ...j, sure: true });
+        onChange();
+      } else wait = setTimeout(() => void ask(), 3000);
+    };
+    void ask();
+    return () => {
+      gone = true;
+      clearTimeout(wait);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paid]);
+
   const start = async () => {
     // Opened at once, because browsers do not let a page open a window later on.
     const win = window.open('about:blank', '_blank', 'width=520,height=760');
@@ -86,9 +115,12 @@ export function Cash({
     setWhy('');
     try {
       const [{ payDesk }, who] = await Promise.all([import('../lib/anchor'), purse.open()]);
-      put({ ...job, paid: await payDesk(who, name, state) });
+      // Written down before it leaves, so that a reload in the middle never offers to pay again.
+      const tx = await payDesk(who, name, state, (tx) => put({ ...job, paid: tx, at: Date.now() }));
+      put({ ...job, paid: tx, sure: true });
       onChange();
     } catch (e) {
+      if (!(e instanceof Unsure)) put({ ...job, paid: undefined });
       setWhy(inWords(e, 'box'));
     }
     setBusy('');
@@ -158,7 +190,11 @@ export function Cash({
             !OVER.includes(state.status) &&
             state.status !== 'incomplete' &&
             (job.paid || state.status !== 'pending_user_transfer_start') && (
-              <p>The cash desk has it and is paying it out.</p>
+              <p>
+                {job.paid && !job.sure
+                  ? 'Your money is on its way to the cash desk.'
+                  : 'The cash desk has it and is paying it out.'}
+              </p>
             )}
           {state?.status === 'completed' && (
             <p>

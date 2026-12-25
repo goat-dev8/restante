@@ -21,17 +21,20 @@ import { world } from './world';
  */
 export type Anchor = { host: string; name: string; login: string; checker: string; signer: string; desk: string };
 
+/** Silence of the desk is not silence of the network, and has to be called by its name. */
+const knock = (url: string, init?: RequestInit) =>
+  fetch(url, { signal: AbortSignal.timeout(20_000), ...init }).catch(() => {
+    throw new No('The cash desk did not answer. Nothing has moved. Please try again later.');
+  });
 const get = async (url: string, init?: RequestInit) => {
-  const r = await fetch(url, { signal: AbortSignal.timeout(20_000), ...init });
+  const r = await knock(url, init);
   const said = (await r.json().catch(() => ({}))) as { error?: string };
   if (!r.ok) throw new No(`The cash desk said no: ${said.error ?? `error ${r.status}`}`);
   return said;
 };
 
 export async function findAnchor(host: string): Promise<Anchor> {
-  const text = await (
-    await fetch(`https://${host}/.well-known/stellar.toml`, { signal: AbortSignal.timeout(20_000) })
-  ).text();
+  const text = await (await knock(`https://${host}/.well-known/stellar.toml`)).text();
   const read = (key: string) => new RegExp(`^${key}\\s*=\\s*"([^"]+)"`, 'm').exec(text)?.[1] ?? '';
   if (read('NETWORK_PASSPHRASE') !== world.network) throw new No('This cash desk is on another network.');
   const a = {
@@ -144,8 +147,11 @@ export async function cashState(a: Anchor, token: string, id: string): Promise<C
   };
 }
 
-/** Pays the desk from the account of a website, marked the way the desk has asked for. */
-export async function payDesk(keeper: Signer, name: string, s: CashState): Promise<string> {
+/**
+ * Pays the desk from the account of a website, marked the way the desk has asked for. `told` hears the transaction before
+ * it leaves.
+ */
+export async function payDesk(keeper: Signer, name: string, s: CashState, told: (tx: string) => void): Promise<string> {
   if (!StrKey.isValidEd25519PublicKey(s.to) || !(s.amount > 0))
     throw new No('The cash desk did not say clearly where the money should go.');
   // A contract cannot put a memo on a transaction. A number can be part of the address in its place (CAP-67), and that is
@@ -153,5 +159,5 @@ export async function payDesk(keeper: Signer, name: string, s: CashState): Promi
   if (s.memo && !/^\d{1,20}$/.test(s.memo))
     throw new No('This cash desk marks payments in a way that the account of a website cannot. Nothing has moved.');
   const to = s.memo ? new MuxedAccount(new Account(s.to, '0'), s.memo).accountId() : s.to;
-  return (await sendFrom(keeper, name, to, s.amount)).tx;
+  return (await sendFrom(keeper, name, to, s.amount, told)).tx;
 }
