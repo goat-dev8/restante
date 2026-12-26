@@ -6,6 +6,8 @@ Write `github.com/somebody` on an envelope, put five dollars in and post it. Tha
 
 It is open now: **[post a letter](https://restante-post.vercel.app)**, or stand on both sides of the counter for a minute in the **[practice office](https://restante-post.vercel.app/practice/)**. You need no wallet for either. The dollars are test dollars on Stellar's test network, so nothing here costs anything, and nothing here is worth anything.
 
+Or sit back for two and a half minutes: **[the film](https://youtu.be/YaVM7_sTuLQ)** follows one letter from the envelope to the owner's hands.
+
 ![The way of one letter to mr-ben-dev.github.io on 25 December 2026. 20:03 posted. 20:05 file on the site. 20:06 certificate accepted. 21:09 two dollars from another website.](docs/letters/journey.webp)
 
 Only a few minutes? Read [what happened to that letter](#one-letter-minute-by-minute), [who would use this](#whom-would-you-write-to), [how to rob it](#how-to-rob-this-post-office) and [how to check all of it](#do-not-take-this-pages-word-for-it). The part that is new is [a contract that reads a web certificate](contracts/webcert).
